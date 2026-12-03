@@ -3,10 +3,22 @@ import { getTaskFormOptions } from "@/features/tasks/assignees";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { NewTaskForm } from "@/features/tasks/components/new-task-form";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { TaskFormSkeleton } from "@/features/tasks/components/task-form-skeleton";
 
-export default async function EditTaskPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const employee = await getCurrentEmployee();
+type Props = { params: Promise<{ id: string }> };
+
+// The form streams in behind a skeleton, so the page shows at once.
+export default function EditTaskPage({ params }: Props) {
+  return (
+    <Suspense fallback={<TaskFormSkeleton />}>
+      <EditTaskBody params={params} />
+    </Suspense>
+  );
+}
+
+async function EditTaskBody({ params }: Props) {
+  const [{ id }, employee] = await Promise.all([params, getCurrentEmployee()]);
 
   const task = await db.task.findUnique({
     where: { id },

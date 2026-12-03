@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { endOfDayAt, startOfDayAt } from "@/features/attendance/calendar";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { redirect } from "next/navigation";
 import { assertAssignable, canAddTaskTo } from "@/features/tasks/assignees";
 import { audit, diffFields } from "@/lib/audit";
 import type { TaskStatus, TaskPriority, Prisma } from "@/lib/generated/prisma";
@@ -52,6 +54,34 @@ async function nextTaskNumber(tx: Prisma.TransactionClient, projectId: string | 
   }
   const p = await tx.project.update({ where: { id: projectId }, data: { taskCounter: { increment: 1 } }, select: { taskCounter: true } });
   return p.taskCounter;
+}
+
+type Db = Prisma.TransactionClient | typeof db;
+
+/**
+ * Create a task with its number and assignees in one transaction: all of it
+ * is saved, or none of it. The number comes from an atomic increment inside
+ * the transaction, so two tasks never share one. Assignees go in with one
+ * statement rather than a nested `connect`, which Prisma runs as extra
+ * statements of its own.
+ */
+async function insertTask(data: Omit<Prisma.TaskUncheckedCreateInput, "number">, assigneeIds: string[]) {
+  return db.$transaction(async (tx) => {
+    const number = await nextTaskNumber(tx, data.projectId ?? null);
+    const task = await tx.task.create({ data: { ...data, number }, select: { id: true, title: true, projectId: true, parentId: true } });
+    if (assigneeIds.length > 0) await replaceAssignees(tx, task.id, assigneeIds);
+    return task;
+  });
+}
+
+/**
+ * Make `assigneeIds` exactly the task's assignees, in one statement (a nested
+ * `set` is several). Implicit many-to-many table: A = Employee id, B = Task id.
+ */
+async function replaceAssignees(client: Db, taskId: string, assigneeIds: string[]) {
+  await client.$executeRaw`
+    WITH removed AS (DELETE FROM "_TaskAssignees" WHERE "B" = ${taskId} AND NOT ("A" = ANY(${assigneeIds}::text[])))
+    INSERT INTO "_TaskAssignees" ("A", "B") SELECT unnest(${assigneeIds}::text[]), ${taskId} ON CONFLICT DO NOTHING`;
 }
 
 function assertDoneNote(note: string | null | undefined): string {
@@ -108,14 +138,21 @@ async function notifyAssigned(taskId: string, title: string, recipientIds: strin
   const recipients = [...new Set(recipientIds)].filter((id) => id !== actor.id);
   if (recipients.length === 0) return;
   emailTaskAssigned(taskId, recipients, `${actor.firstName} ${actor.lastName}`, heading === "You Own a Task" ? "owner" : "assigned");
-  await db.notification.createMany({
-    data: recipients.map((recipientId) => ({
-      recipientId,
-      type: "TASK_ASSIGNED",
-      title: heading,
-      message: `You were assigned to: ${title}`,
-      actionUrl: `/tasks/${taskId}`,
-    })),
+  // After the response, like audit and email: the person saving doesn't wait for it.
+  after(async () => {
+    try {
+      await db.notification.createMany({
+        data: recipients.map((recipientId) => ({
+          recipientId,
+          type: "TASK_ASSIGNED",
+          title: heading,
+          message: `You were assigned to: ${title}`,
+          actionUrl: `/tasks/${taskId}`,
+        })),
+      });
+    } catch (err) {
+      console.error("[notify] task assignment failed", err);
+    }
   });
 }
 
@@ -140,46 +177,42 @@ export async function createTaskAction(data: {
   // Anyone can add a General task; a project task needs task:create there
   // (admins, project and team leads, a grant) or membership of the project.
   const projectId = data.projectId?.trim() || null;
-  const employee = await getCurrentEmployee();
-  if (projectId && !(await canAddTaskTo(projectId))) {
-    throw new UserError("You can't add tasks to this project. Ask its lead to add you as a member.");
-  }
-  const { ownerId, assigneeIds } = ownerAndAssignees(data.ownerId, uniqueIds(data.assigneeIds));
-  await assertAssignable(projectId, assigneeIds, [], { outside: data.outside });
   const startDate = dayStart(data.startDate);
   const dueDate = dayEnd(data.dueDate);
   if (startDate && dueDate && dueDate < startDate) throw new UserError("The due date is before the start date.");
+  const { ownerId, assigneeIds } = ownerAndAssignees(data.ownerId, uniqueIds(data.assigneeIds));
+  const employee = await getCurrentEmployee();
 
-  // New tasks go to the top of To Do
-  const firstTask = await db.task.findFirst({
-    where: { projectId, status: "TODO" },
-    orderBy: { order: "asc" },
-    select: { order: true }
-  });
-  const initialOrder = firstTask ? firstTask.order - 1000 : 1000;
+  // The checks and the board position don't depend on each other: one round
+  // of queries. The project check's message wins over the assignee check's.
+  const [canAdd, assignError, firstTask] = await Promise.all([
+    projectId ? canAddTaskTo(projectId) : true,
+    assertAssignable(projectId, assigneeIds, [], { outside: data.outside }).then(() => null, (err: unknown) => err),
+    // New tasks go to the top of To Do
+    db.task.findFirst({ where: { projectId, status: "TODO" }, orderBy: { order: "asc" }, select: { order: true } }),
+  ]);
+  if (!canAdd) throw new UserError("You can't add tasks to this project. Ask its lead to add you as a member.");
+  if (assignError) throw assignError;
 
-  const task = await db.$transaction(async (tx) => tx.task.create({
-    data: {
-      number: await nextTaskNumber(tx, projectId),
-      title: data.title.trim(),
-      description: data.description?.trim() || null,
-      projectId,
-      creatorId: employee.id,
-      status: "TODO",
-      priority: data.priority,
-      order: initialOrder,
-      startDate,
-      dueDate,
-      ownerId,
-      assignees: assigneeIds.length > 0 ? { connect: assigneeIds.map(id => ({ id })) } : undefined,
-    }
-  }));
+  const task = await insertTask({
+    title: data.title.trim(),
+    description: data.description?.trim() || null,
+    projectId,
+    creatorId: employee.id,
+    status: "TODO",
+    priority: data.priority,
+    order: firstTask ? firstTask.order - 1000 : 1000,
+    startDate,
+    dueDate,
+    ownerId,
+  }, assigneeIds);
 
   await notifyAssigned(task.id, task.title, assigneeIds, employee, "New Task Assigned");
   audit({ actorId: employee.id, entity: "Task", entityId: task.id, action: "create", changes: { title: task.title, projectId: task.projectId, ownerId, assigneeIds } });
 
   revalidateTaskViews(task);
-  return { success: true, taskId: task.id };
+  // Straight to the new task: its page comes back in this same response.
+  redirect(`/tasks/${task.id}`);
 }
 
 export async function updateTaskAction(taskId: string, data: {
@@ -236,26 +269,31 @@ export async function updateTaskAction(taskId: string, data: {
   };
   if (next.startDate && next.dueDate && next.dueDate < next.startDate) throw new UserError("The due date is before the start date.");
 
-  // Moving to another project takes the next number there.
-  const updatedTask = await db.$transaction(async (tx) => tx.task.update({
-    where: { id: taskId },
-    data: {
-      ...next,
-      ...(sameProject ? {} : { number: await nextTaskNumber(tx, projectId) }),
-      assignees: { set: assigneeIds.map(id => ({ id })) },
-    },
-  }));
-
+  // One transaction: the fields, a new number when it moves to another
+  // project, and the assignees (written only when they changed).
   const previousIds = existingTask.assignees.map(a => a.id);
+  const assigneesChanged = [...previousIds].sort().join() !== [...assigneeIds].sort().join();
+  const updatedTask = await db.$transaction(async (tx) => {
+    const number = sameProject ? undefined : await nextTaskNumber(tx, projectId);
+    const task = await tx.task.update({
+      where: { id: taskId },
+      data: { ...next, ...(number !== undefined && { number }) },
+      select: { id: true, title: true, projectId: true, parentId: true },
+    });
+    if (assigneesChanged) await replaceAssignees(tx, taskId, assigneeIds);
+    return task;
+  });
+
   await notifyAssigned(taskId, updatedTask.title, assigneeIds.filter(id => !previousIds.includes(id)), employee);
   audit({
     actorId: employee.id, entity: "Task", entityId: taskId, action: "update",
-    changes: { ...(diffFields(existingTask, next) as object), ...(previousIds.sort().join() !== [...assigneeIds].sort().join() ? { assigneeIds: [previousIds, assigneeIds] } : {}) },
+    changes: { ...(diffFields(existingTask, next) as object), ...(assigneesChanged ? { assigneeIds: [previousIds, assigneeIds] } : {}) },
   });
 
   revalidateTaskViews(updatedTask);
   if (!sameProject) revalidatePath(`/projects/${existingTask.projectId}`);
-  return { success: true, taskId: updatedTask.id };
+  // Back to the task: its page comes back in this same response.
+  redirect(`/tasks/${updatedTask.id}`);
 }
 
 /** Move a task on the board. Moving to Done needs `doneNote`: what was done. */
@@ -418,21 +456,17 @@ export async function createSubtaskAction(parentId: string, data: {
     throw new UserError(`A subtask can't be due after its parent (${parentTask.dueDate.toISOString().slice(0, 10)}).`);
   }
 
-  const subtask = await db.$transaction(async (tx) => tx.task.create({
-    data: {
-      number: await nextTaskNumber(tx, parentTask.projectId),
-      title: data.title.trim(),
-      description: data.description?.trim() || null,
-      projectId: parentTask.projectId,
-      parentId,
-      creatorId: employee.id,
-      status: "TODO",
-      priority: data.priority,
-      dueDate,
-      ownerId,
-      assignees: assigneeIds.length > 0 ? { connect: assigneeIds.map(id => ({ id })) } : undefined,
-    }
-  }));
+  const subtask = await insertTask({
+    title: data.title.trim(),
+    description: data.description?.trim() || null,
+    projectId: parentTask.projectId,
+    parentId,
+    creatorId: employee.id,
+    status: "TODO",
+    priority: data.priority,
+    dueDate,
+    ownerId,
+  }, assigneeIds);
 
   await notifyAssigned(subtask.id, subtask.title, assigneeIds, employee);
   audit({ actorId: employee.id, entity: "Task", entityId: subtask.id, action: "create", changes: { title: subtask.title, parentId, assigneeIds } });
@@ -462,9 +496,9 @@ export async function setTaskAssigneesAction(taskId: string, assigneeIdsInput: s
   // The Owner stays while still assigned; otherwise the first assignee takes over.
   const ownerId = existingTask.ownerId && assigneeIds.includes(existingTask.ownerId) ? existingTask.ownerId : assigneeIds[0] ?? null;
 
-  const task = await db.task.update({
-    where: { id: taskId },
-    data: { ownerId, assignees: { set: assigneeIds.map(id => ({ id })) } },
+  const task = await db.$transaction(async (tx) => {
+    await replaceAssignees(tx, taskId, assigneeIds);
+    return tx.task.update({ where: { id: taskId }, data: { ownerId } });
   });
 
   await notifyAssigned(task.id, task.title, assigneeIds.filter(id => !previousIds.includes(id)), employee);

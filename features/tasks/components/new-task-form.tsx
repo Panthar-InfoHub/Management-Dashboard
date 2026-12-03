@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ArrowLeft, Check, ChevronsUpDown, X } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +19,10 @@ import { createTaskAction, updateTaskAction } from "@/features/tasks/actions";
 import { errorMessage } from "@/lib/errors";
 import { taskKey } from "@/features/tasks/keys";
 import { cn } from "@/lib/utils";
+
+/** The rejection a Server Action's redirect() causes (Next's "NEXT_REDIRECT" digest). */
+const isRedirect = (err: unknown) =>
+  typeof err === "object" && err !== null && typeof (err as { digest?: unknown }).digest === "string" && (err as { digest: string }).digest.startsWith("NEXT_REDIRECT;");
 
 const NO_PROJECTS = "You aren't in any project you can add tasks to. Ask a project lead to add you as a member.";
 
@@ -63,7 +66,6 @@ export function NewTaskForm({
   /** Pre-selected project, e.g. from a project's Add Task button. */
   defaultProject?: string;
 }) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [pickerOpen, setPickerOpen] = useState(false);
   const initialAssigneeIds: string[] = initialData?.assignees?.map((a: Person) => a.id) ?? [];
@@ -71,7 +73,9 @@ export function NewTaskForm({
   // A new task in a project where only you can be assigned starts assigned to you.
   const firstAssignees = initialData ? initialAssigneeIds : selfOnly[firstProject] ? [meId] : [];
 
-  const [form, setForm] = useState({
+  // Next.js keeps this page alive in the background after you leave (Cache
+  // Components), so a created task is cleared from the form; see submit().
+  const startingForm = () => ({
     title: (initialData?.title as string) ?? "",
     description: (initialData?.description as string) ?? "",
     priority: ((initialData?.priority as Priority) ?? "MEDIUM") as Priority,
@@ -82,6 +86,7 @@ export function NewTaskForm({
     startDate: initialData?.startDate ? format(new Date(initialData.startDate), "yyyy-MM-dd") : "",
     dueDate: initialData?.dueDate ? format(new Date(initialData.dueDate), "yyyy-MM-dd") : "",
   });
+  const [form, setForm] = useState(startingForm);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const isGeneral = form.project === GENERAL;
   const lastProject = !isGeneral ? form.project : projects[0]?.id;
@@ -130,16 +135,20 @@ export function NewTaskForm({
     };
     startTransition(async () => {
       try {
-        if (initialData) {
-          await updateTaskAction(initialData.id, payload);
-          toast.success("Task saved");
-          router.push(`/tasks/${initialData.id}`);
-        } else {
-          const res = await createTaskAction(payload);
-          toast.success("Task created");
-          router.push(`/tasks/${res.taskId}`);
-        }
+        // On success both actions redirect to the task, whose page comes back
+        // in the same response; the client signals that by rejecting with a
+        // redirect error, which is success here, not a failure.
+        if (initialData) await updateTaskAction(initialData.id, payload);
+        else await createTaskAction(payload);
       } catch (err) {
+        if (isRedirect(err)) {
+          if (initialData) return void toast.success("Task saved");
+          // Start fresh next time New Task opens.
+          setForm(startingForm());
+          setOutsideOn(false);
+          toast.success("Task created");
+          return;
+        }
         toast.error(errorMessage(err, initialData ? "Task not saved. Try again." : "Task not created. Try again."));
       }
     });
