@@ -11,7 +11,7 @@ import { getAnnouncements } from "@/features/announcements/queries";
 import { getTimelineProjects } from "@/features/projects/queries";
 import { ProjectsTimeline } from "@/features/projects/components/projects-timeline";
 import {
-  getAttentionTasks, getKpis, getPendingApprovals, getRecentlyDone, getStageBreakdown, getThroughput, getWorkload, isOrgView,
+  getAttentionTasks, getIssueSummary, getKpis, getPendingApprovals, getRecentlyDone, getStageBreakdown, getThroughput, getWorkload, isOrgView,
 } from "@/features/dashboard/queries";
 import { Button } from "@/components/ui/button";
 import { Panel, PageHeader } from "@/components/ui/panel";
@@ -20,7 +20,7 @@ import { BlockBoundary } from "@/components/ui/block-boundary";
 import { ClockCard } from "@/features/attendance/components/clock-card";
 import { AnnouncementCard } from "@/features/announcements/components/announcement-card";
 import { KpiStrip } from "@/features/dashboard/components/kpi-strip";
-import { AttentionList, RecentlyDoneList, StageBreakdown, StatList, WorkloadBars } from "@/features/dashboard/components/dashboard-blocks";
+import { AttentionList, IssueOverview, RecentlyDoneList, StageBreakdown, StatList, WorkloadBars } from "@/features/dashboard/components/dashboard-blocks";
 
 // recharts is only needed for the throughput chart; keep it in its own chunk.
 const ThroughputPanel = dynamic(() => import("@/features/dashboard/components/throughput-chart").then((m) => m.ThroughputPanel), {
@@ -42,8 +42,8 @@ function PanelSkeleton({ rows = 4, className }: { rows?: number; className?: str
 
 function KpiSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      {Array.from({ length: 5 }, (_, i) => (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="space-y-2 rounded-xl border border-border/70 bg-card p-4">
           <Skeleton className="h-3 w-20" /><Skeleton className="h-8 w-14" /><Skeleton className="h-3 w-24" />
         </div>
@@ -55,7 +55,23 @@ function KpiSkeleton() {
 // ─── Blocks: each fetches its own data and streams in on its own ───
 
 async function Kpis({ employee }: { employee: AuthEmployee }) {
-  return <KpiStrip k={await getKpis(employee)} />;
+  const [k, issues] = await Promise.all([getKpis(employee), getIssueSummary(employee)]);
+  return <KpiStrip k={k} issues={issues} />;
+}
+
+/** Open issues by severity and the most urgent few. Hidden for people with no trackers. */
+async function Issues({ employee }: { employee: AuthEmployee }) {
+  const summary = await getIssueSummary(employee);
+  if (!summary) return null;
+  return (
+    <Panel
+      title={summary.org ? "Open Issues" : "My Open Issues"}
+      description={`${summary.open} open · ${summary.closedThisWeek} closed this week`}
+      action={{ href: "/issues", label: "Trackers" }}
+    >
+      <IssueOverview summary={summary} />
+    </Panel>
+  );
 }
 
 async function Throughput({ employee }: { employee: AuthEmployee }) {
@@ -117,7 +133,7 @@ async function Workload({ employee }: { employee: AuthEmployee }) {
   const rows = await getWorkload(employee);
   if (!rows) return null;
   return (
-    <Panel title="Workload by Owner" description="Open tasks each person owns">
+    <Panel title="Workload by Person" description="Open tasks each person owns, plus open issues assigned to them">
       <WorkloadBars rows={rows} />
     </Panel>
   );
@@ -195,9 +211,11 @@ async function Dashboard() {
       {/* Each block loads on its own and streams in; a slow one never holds up the rest. */}
       <BlockBoundary label="Projects Timeline"><Suspense fallback={<PanelSkeleton rows={6} />}><Timeline /></Suspense></BlockBoundary>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Three across on wide screens: tasks needing attention, recently done, open issues. */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <BlockBoundary label="Needs Attention"><Suspense fallback={<PanelSkeleton rows={6} />}><Attention employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Recently Done"><Suspense fallback={<PanelSkeleton rows={6} />}><RecentlyDone employee={employee} /></Suspense></BlockBoundary>
+        <BlockBoundary label="Issues" className="md:col-span-2 xl:col-span-1"><Suspense fallback={<PanelSkeleton rows={6} />}><Issues employee={employee} /></Suspense></BlockBoundary>
       </div>
 
 
