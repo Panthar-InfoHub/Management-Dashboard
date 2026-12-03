@@ -73,6 +73,7 @@ export function Timeline({
   markers = [],
   emptyText,
   doneLabel = "done",
+  openEndLabel = "No end date",
 }: {
   groups: TimelineGroup[];
   /** Extra dated lines, e.g. a project's start and deadline. */
@@ -80,6 +81,8 @@ export function Timeline({
   emptyText: string;
   /** What finished rows are called in the toggle: "done", "completed". */
   doneLabel?: string;
+  /** Shown on a row with a start but no end ("No deadline", "No due date"). */
+  openEndLabel?: string;
 }) {
   const [zoom, setZoom] = useState<Zoom>("month");
   const [showDone, setShowDone] = useState(false);
@@ -194,9 +197,11 @@ export function Timeline({
                 </div>
                 {g.rows.map((r) => {
                   const start = r.start ?? r.end!;
+                  // Started, no end yet: the bar runs to the edge of the chart and fades out.
+                  const openEnded = !!r.start && !r.end;
                   const end = r.end && r.end >= start ? r.end : start;
                   const left = x(start);
-                  const barW = Math.max(px, (daysBetween(start, end) + 1) * px);
+                  const barW = openEnded ? Math.max(px, width - left) : Math.max(px, (daysBetween(start, end) + 1) * px);
                   return (
                     <div key={r.id} className="group flex border-b border-border/40 last:border-b-0 hover:bg-muted/30" style={{ height: ROW_H }}>
                       <div style={{ width: LEFT_W }} className={cn("sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r border-border/70 bg-card px-3 group-hover:bg-muted", r.indent && "pl-7")}>
@@ -208,14 +213,20 @@ export function Timeline({
                       <div className="relative" style={{ width }}>
                         <Link
                           href={r.href}
-                          title={`${r.title} · ${r.statusLabel} · ${r.start && r.start !== end ? `${shortDate(start)} – ` : ""}${shortDate(end)}`}
+                          title={`${r.title} · ${r.statusLabel} · ${openEnded ? `From ${shortDate(start)} · ${openEndLabel}` : `${r.start && r.start !== end ? `${shortDate(start)} – ` : ""}${shortDate(end)}`}`}
                           style={{ left, width: barW }}
-                          className={cn("absolute top-2.5 h-5 overflow-hidden rounded focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", BAR[r.tone])}
+                          className={cn(
+                            "absolute top-2.5 h-5 overflow-hidden rounded focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", BAR[r.tone],
+                            openEnded && "rounded-r-none border-r-0 [mask-image:linear-gradient(to_right,black_70%,transparent)]",
+                          )}
                         >
-                          {r.progress != null && <span className="absolute inset-y-0 left-0 bg-foreground/15" style={{ width: `${r.progress}%` }} />}
+                          {/* Progress on an open-ended bar would read against an invented length: shown as text only. */}
+                          {r.progress != null && !openEnded && <span className="absolute inset-y-0 left-0 bg-foreground/15" style={{ width: `${r.progress}%` }} />}
                         </Link>
-                        <span style={{ left: left + barW + 6 }} className={cn("absolute top-3 text-[11px] font-medium whitespace-nowrap", LABEL[r.tone])}>
-                          {r.statusLabel}{r.progress != null ? ` · ${r.progress}%` : ""}
+                        {/* The label sits after the bar. An open-ended bar has no end, so it goes inside, from today
+                            on: the chart opens scrolled to today, so it's in view. */}
+                        <span style={{ left: openEnded ? Math.max(left, x(today) + px) + 8 : left + barW + 6 }} className={cn("pointer-events-none absolute top-3 text-[11px] font-medium whitespace-nowrap", LABEL[r.tone])}>
+                          {r.statusLabel}{r.progress != null ? ` · ${r.progress}%` : ""}{openEnded ? ` · ${openEndLabel}` : ""}
                         </span>
                       </div>
                     </div>
@@ -228,7 +239,7 @@ export function Timeline({
       )}
 
       {/* Phones: the same items by week */}
-      <Agenda rows={shown.flatMap((g) => g.rows)} today={today} />
+      <Agenda rows={shown.flatMap((g) => g.rows)} today={today} openEndLabel={openEndLabel} />
 
       {undated.length > 0 && (
         <div className="rounded-lg border border-dashed border-border px-3 py-2.5">
@@ -246,18 +257,19 @@ export function Timeline({
 
 /** Phones: by when it ends (due date or deadline), most urgent first. No indent for
  *  subtasks here: sorted by date, one may not sit under its main task. */
-function Agenda({ rows, today }: { rows: TimelineRow[]; today: string }) {
+function Agenda({ rows, today, openEndLabel }: { rows: TimelineRow[]; today: string; openEndLabel: string }) {
   const weekEnd = addDays(today, 6 - ((new Date(toMs(today)).getUTCDay() + 6) % 7)); // this Sunday
   const buckets: { id: string; label: string; rows: TimelineRow[] }[] = [
     { id: "late", label: "Overdue", rows: [] },
     { id: "week", label: "This week", rows: [] },
     { id: "next", label: "Next week", rows: [] },
     { id: "later", label: "Later", rows: [] },
+    { id: "open", label: openEndLabel, rows: [] },
     { id: "done", label: "Done", rows: [] },
   ];
   for (const r of [...rows].sort((a, b) => (a.end ?? a.start ?? "").localeCompare(b.end ?? b.start ?? ""))) {
     const end = r.end ?? r.start!;
-    const id = r.tone === "done" ? "done" : end < today ? "late" : end <= weekEnd ? "week" : end <= addDays(weekEnd, 7) ? "next" : "later";
+    const id = r.tone === "done" ? "done" : !r.end ? "open" : end < today ? "late" : end <= weekEnd ? "week" : end <= addDays(weekEnd, 7) ? "next" : "later";
     buckets.find((b) => b.id === id)!.rows.push(r);
   }
   return (
@@ -271,7 +283,7 @@ function Agenda({ rows, today }: { rows: TimelineRow[]; today: string }) {
                 <Link href={r.href} className="block text-sm font-medium">{r.code && <span className="mr-1.5 font-mono text-[11px] font-normal text-muted-foreground">{r.code}</span>}{r.title}</Link>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   <span className={cn("font-medium", LABEL[r.tone])}>{r.statusLabel}{r.progress != null ? ` · ${r.progress}%` : ""}</span>
-                  {" · "}{r.start && r.end && r.start !== r.end ? `${shortDate(r.start)} – ${shortDate(r.end)}` : `Due ${shortDate(r.end ?? r.start!)}`}
+                  {" · "}{!r.end ? `From ${shortDate(r.start!)}` : r.start && r.start !== r.end ? `${shortDate(r.start)} – ${shortDate(r.end)}` : `Due ${shortDate(r.end)}`}
                   {r.who && <> · {r.who}</>}
                 </p>
               </li>

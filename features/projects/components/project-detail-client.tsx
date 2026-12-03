@@ -42,7 +42,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
   const totalTasks = project.tasks.length;
   
   const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({});
-  const [taskView, setTaskView] = useState<"list" | "timeline">("list");
+  const [taskView, setTaskView] = useState<"list" | "timeline">("timeline");
 
   const toggleTask = (taskId: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -237,7 +237,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
                 <h2 className="text-sm font-semibold">Tasks <span className="font-normal text-muted-foreground">· {topLevelTasks.length}</span></h2>
                 <div className="flex items-center gap-3">
                   <div role="radiogroup" aria-label="Task view" className="flex rounded-lg border border-border p-0.5">
-                    {([["list", "List"], ["timeline", "Timeline"]] as const).map(([v, label]) => (
+                    {([["timeline", "Timeline"], ["list", "List"]] as const).map(([v, label]) => (
                       <button key={v} type="button" role="radio" aria-checked={taskView === v} onClick={() => setTaskView(v)}
                         className={cn("rounded-md px-2.5 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", taskView === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
                         {label}

@@ -61,5 +61,5 @@ export function ProjectTaskTimeline({ project }: { project: ProjectDetail }) {
     ...(project.endDate ? [{ day: dayKey(project.endDate)!, label: "Deadline" }] : []),
   ];
 
-  return <Timeline groups={groups} markers={markers} emptyText="No tasks yet. Add one to see it here." />;
+  return <Timeline groups={groups} markers={markers} emptyText="No tasks yet. Add one to see it here." openEndLabel="No due date" />;
 }

@@ -114,7 +114,7 @@ export function ProjectsClient({ initialProjects, canCreate, editableIds = [] }:
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["id"]>("OPEN");
   const [priority, setPriority] = useState("ALL");
-  const [view, setView] = useState<"cards" | "list" | "timeline">("cards");
+  const [view, setView] = useState<"cards" | "list" | "timeline">("timeline");
 
   const countFor = (id: string) => initialProjects.filter((p) => (id === "ALL" ? true : id === "OPEN" ? ["ACTIVE", "PLANNING"].includes(p.status) : p.status === id)).length;
   const projects = useMemo(() => {
@@ -162,7 +162,7 @@ export function ProjectsClient({ initialProjects, canCreate, editableIds = [] }:
             </SelectContent>
           </Select>
           <div className="flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="View">
-            {([["cards", LayoutGrid, "Cards"], ["list", List, "List"], ["timeline", ChartGantt, "Timeline"]] as const).map(([v, Icon, label]) => (
+            {([["timeline", ChartGantt, "Timeline"], ["cards", LayoutGrid, "Cards"], ["list", List, "List"]] as const).map(([v, Icon, label]) => (
               <button key={v} role="radio" aria-checked={view === v} aria-label={label} title={label} onClick={() => setView(v)} className={cn("rounded-md p-1.5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", view === v ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}>
                 <Icon className="h-4 w-4" />
               </button>

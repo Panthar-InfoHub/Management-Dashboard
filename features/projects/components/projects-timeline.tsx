@@ -52,5 +52,5 @@ export function ProjectsTimeline({ projects }: { projects: Project[] }) {
     .sort(([a, x], [b, y]) => (a === "none" ? 1 : b === "none" ? -1 : x.label.localeCompare(y.label)))
     .map(([id, g]) => ({ id, label: g.label, rows: g.rows.sort((r1, r2) => (r1.start ?? "").localeCompare(r2.start ?? "")) }));
 
-  return <Timeline groups={groups} emptyText="No projects to show." doneLabel="completed" />;
+  return <Timeline groups={groups} emptyText="No projects to show." doneLabel="completed" openEndLabel="No deadline" />;
 }

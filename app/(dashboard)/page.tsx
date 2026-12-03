@@ -8,6 +8,8 @@ import { tracksAttendance } from "@/features/access/roles";
 import { getMyToday, getTodayBoard } from "@/features/attendance/queries";
 import { minutesOfDay } from "@/features/attendance/calendar";
 import { getAnnouncements } from "@/features/announcements/queries";
+import { getProjectsList } from "@/features/projects/queries";
+import { ProjectsTimeline } from "@/features/projects/components/projects-timeline";
 import {
   getAttentionTasks, getKpis, getPendingApprovals, getProjectHealth, getStageBreakdown, getThroughput, getWorkload, isOrgView,
 } from "@/features/dashboard/queries";
@@ -100,6 +102,17 @@ async function Health({ employee }: { employee: AuthEmployee }) {
   );
 }
 
+/** Projects still in flight, start to deadline. Same scope as the Projects page: admins see all, others their own. */
+async function Timeline() {
+  const projects = (await getProjectsList()).filter((p) => !["COMPLETED", "ARCHIVED"].includes(p.status));
+  if (projects.length === 0) return null;
+  return (
+    <Panel title="Projects Timeline" description="In flight, from start to deadline" action={{ href: "/projects", label: "Projects" }}>
+      <ProjectsTimeline projects={projects} />
+    </Panel>
+  );
+}
+
 async function Workload({ employee }: { employee: AuthEmployee }) {
   const rows = await getWorkload(employee);
   if (!rows) return null;
@@ -183,6 +196,8 @@ async function Dashboard() {
         <BlockBoundary label="Needs Attention"><Suspense fallback={<PanelSkeleton rows={6} />}><Attention employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Project Health"><Suspense fallback={<PanelSkeleton rows={6} />}><Health employee={employee} /></Suspense></BlockBoundary>
       </div>
+
+      <BlockBoundary label="Projects Timeline"><Suspense fallback={<PanelSkeleton rows={6} />}><Timeline /></Suspense></BlockBoundary>
 
       {org && (
         <div className="grid gap-4 lg:grid-cols-2">
