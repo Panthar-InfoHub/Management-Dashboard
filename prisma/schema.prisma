@@ -139,6 +139,11 @@ model Employee {
   leaveBalances     LeaveBalance[]
   requests          Request[]          @relation("RequestEmployee")
   decidedRequests   Request[]          @relation("RequestDecider")
+
+  createdIssueTrackers IssueTracker[]       @relation("IssueTrackerCreator")
+  issueTrackerAccess   IssueTrackerMember[]
+  reportedIssues       Issue[]              @relation("IssueReporter")
+  assignedIssues       Issue[]              @relation("IssueAssignees")
   
   exitDate DateTime? // Null means currently active
 
@@ -166,6 +171,7 @@ model Team {
   memberships TeamMembership[]
 
   projects Project[]
+  issueTrackers IssueTracker[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -194,6 +200,7 @@ model Project {
   tasks   Task[]
   members ProjectMember[]
   delegatedPerms EmployeePermission[] // Permissions specifically scoped to this project
+  issueTrackers  IssueTracker[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -693,4 +700,92 @@ model DailyUpdate {
 
   @@unique([employeeId, date])
   @@index([date])
+}
+
+// ─── Issues (bug tracking) ───
+// An issue tracker is a list of bugs, linked to a project or standalone. Who can
+// see and use it: the project's people, a whole team, or only listed people;
+// listed people (IssueTrackerMember) always have access too.
+
+enum IssueTrackerAccess {
+  PROJECT // the project's lead, members, and its team's lead
+  TEAM    // everyone in the chosen team, and its lead
+  PEOPLE  // only the listed people
+}
+
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  TESTING
+  CLOSED
+  WONT_FIX // off the board; kept with a note instead of deleting
+}
+
+enum IssueSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model IssueTracker {
+  id          String             @id @default(cuid())
+  name        String
+  key         String             @unique // short code for issue IDs, e.g. "JPB" → JPB-12
+  description String?
+  access      IssueTrackerAccess @default(PEOPLE)
+
+  // A deleted project or team leaves the tracker and its issues in place.
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  teamId    String?
+  team      Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  createdById String
+  createdBy   Employee @relation("IssueTrackerCreator", fields: [createdById], references: [id])
+
+  issueCounter Int                  @default(0) // last issue number used
+  members      IssueTrackerMember[]
+  issues       Issue[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+  @@index([teamId])
+}
+
+model IssueTrackerMember {
+  trackerId  String
+  tracker    IssueTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([trackerId, employeeId])
+  @@index([employeeId])
+}
+
+model Issue {
+  id          String        @id @default(cuid())
+  trackerId   String
+  tracker     IssueTracker  @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+  number      Int
+  title       String
+  description String?
+  status      IssueStatus   @default(OPEN)
+  severity    IssueSeverity @default(MEDIUM)
+
+  reporterId String
+  reporter   Employee   @relation("IssueReporter", fields: [reporterId], references: [id])
+  assignees  Employee[] @relation("IssueAssignees")
+
+  /// Why it was closed or won't be fixed. Required for both.
+  resolutionNote String?
+  closedAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([trackerId, number])
+  @@index([trackerId, status])
 }

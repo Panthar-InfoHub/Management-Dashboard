@@ -21,6 +21,13 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    label: "Issues",
+    items: [
+      { id: "tracker:create", label: "Create issue trackers (project and team leads can for their own projects)" },
+      { id: "tracker:manage", label: "Manage any issue tracker: access, settings, delete" },
+    ],
+  },
+  {
     label: "Teams",
     items: [
       { id: "team:create", label: "Create teams" },

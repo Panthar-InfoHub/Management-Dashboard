@@ -17,7 +17,7 @@ export { type Permission, ALL_PERMISSIONS } from "@/features/access/permission-l
 type Actor = { id: string; role: string };
 
 /** Powers a project lead (or the lead of the project's team) has on that project. */
-const LEAD_PERMISSIONS = new Set<Permission>(["task:create", "task:update", "task:delete", "task:assign", "project:update"]);
+const LEAD_PERMISSIONS = new Set<Permission>(["task:create", "task:update", "task:delete", "task:assign", "project:update", "tracker:create"]);
 
 /** Presets + personal grants for one person. Cached across requests; access changes call updateTag. */
 async function loadAccess(employeeId: string) {

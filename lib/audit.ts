@@ -19,7 +19,9 @@ export type AuditEntity =
   | "Attendance"
   | "EmployeePermission"
   | "Comment"
-  | "DailyUpdate";
+  | "DailyUpdate"
+  | "IssueTracker"
+  | "Issue";
 
 /**
  * Record who changed what. Runs after the response is sent (`after()`), so a

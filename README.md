@@ -44,6 +44,7 @@ A feature may import another feature's files (e.g. tasks uses `features/access/p
 - **Tasks** — Kanban board, bulk actions, general (`GEN-n`) and project (`KEY-n`) tasks, subtasks, blockers, completion notes, and comments.
 - **My Tasks** — Personal open task list grouped by due-date urgency plus tasks awaiting your review.
 - **Projects** — Team-owned projects with custom keys, leads, member rosters, progress calculation, and deadlines.
+- **Issues** — Bug trackers per project or standalone, with access for the project's people, a team, or chosen people; list (default) and board views, severity, several assignees, Open → In Progress → Testing → Closed (plus Won't Fix), a note required to close. Creating trackers: admins, project/team leads for their projects, or the "Create issue trackers" permission.
 - **Teams** — Multi-team memberships, team leads, and team-scoped task/member stats.
 - **Members** — Invite-only employee directory, profiles, Panthar/KavachX codes, role/access controls, promotions, and offboarding.
 - **Records** — Company-wide immutable employment history ledger (`JOINED`, `PROMOTION`, `TRANSFER`, `TITLE_CHANGE`, `REHIRED`, `EXITED`).

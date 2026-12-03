@@ -10,6 +10,7 @@ import { REQUEST_KIND_LABELS, REQUEST_STATUS_LABELS, type RequestKindValue, type
 import { FIX_OUTCOME_LABELS, LATE_ARRIVAL_OUTCOME_LABELS, ATTENDANCE_STATUS_LABELS, to12h, type FixOutcome, type LateArrivalOutcome, type AttendanceStatusValue } from "@/features/attendance/rules";
 import { PERMISSION_GROUPS } from "@/features/access/permission-list";
 import { taskKey } from "@/features/tasks/keys";
+import { ISSUE_STATUS_LABELS, type IssueStatusValue } from "@/features/issues/rules";
 
 export type AuditRowInput = { entity: string; entityId: string; action: string; changes: unknown };
 export type AuditDescription = { summary: string; details: string[] };
@@ -78,12 +79,12 @@ function collectIds(rows: AuditRowInput[]) {
     employees: new Set<string>(), tasks: new Set<string>(), projects: new Set<string>(), teams: new Set<string>(),
     requests: new Set<string>(), attendance: new Set<string>(), balances: new Set<string>(), presets: new Set<string>(),
     leaveTypes: new Set<string>(), announcements: new Set<string>(), offices: new Set<string>(), comments: new Set<string>(),
-    updates: new Set<string>(),
+    updates: new Set<string>(), trackers: new Set<string>(), issues: new Set<string>(),
   };
   const bySubject: Record<string, keyof typeof ids> = {
     Task: "tasks", Project: "projects", Team: "teams", Employee: "employees", EmployeePermission: "employees",
     Request: "requests", Attendance: "attendance", LeaveBalance: "balances", AccessPreset: "presets",
-    LeaveType: "leaveTypes", Announcement: "announcements", Office: "offices", Comment: "comments", DailyUpdate: "updates",
+    LeaveType: "leaveTypes", Announcement: "announcements", Office: "offices", Comment: "comments", DailyUpdate: "updates", IssueTracker: "trackers", Issue: "issues",
   };
   const byField: Record<string, keyof typeof ids> = {
     assigneeIds: "employees", ownerId: "employees", leadId: "employees", memberIds: "employees", added: "employees",
@@ -134,6 +135,10 @@ async function loadLookups(rows: AuditRowInput[]) {
       select: { id: true, date: true, employee: { select: { firstName: true, lastName: true } } },
     }) : none<never>(),
   ]);
+  const [trackerRows, issueRows] = await Promise.all([
+    ids.trackers.size ? db.issueTracker.findMany({ where: { id: { in: list(ids.trackers) } }, select: { id: true, name: true } }) : none<never>(),
+    ids.issues.size ? db.issue.findMany({ where: { id: { in: list(ids.issues) } }, select: { id: true, number: true, title: true, tracker: { select: { key: true } } } }) : none<never>(),
+  ]);
   for (const c of comments) ids.tasks.add(c.taskId);
 
   const [employees, tasks, projects, teams, presets, leaveTypes, announcements, offices] = await Promise.all([
@@ -168,6 +173,8 @@ async function loadLookups(rows: AuditRowInput[]) {
     balances: new Map(balances.map((b) => [b.id, fullName(b.employee)])),
     comments: new Map(comments.map((c) => [c.id, c.taskId])),
     updates: new Map(updates.map((u) => [u.id, { who: fullName(u.employee), date: formatDate(u.date.toISOString().slice(0, 10)) }])),
+    trackers: new Map(trackerRows.map((t) => [t.id, t.name])),
+    issues: new Map(issueRows.map((i) => [i.id, `${i.tracker.key}-${i.number} “${clip(i.title, 60)}”`])),
   };
 }
 
@@ -398,6 +405,21 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
         const date = u?.date ?? (str(c.date) ? formatDate(c.date as string) : "");
         const verb = r.action === "create" ? "Added" : r.action === "delete" ? "Deleted" : "Edited";
         return { summary: `${verb} ${u && r.action !== "create" ? `${u.who}’s ` : ""}daily update${date ? ` for ${date}` : ""}`, details: f.lines(c, ["date"]) };
+      }
+
+      case "IssueTracker": {
+        const name = L.trackers.get(r.entityId) ?? (Array.isArray(c.name) ? str(c.name[1]) : str(c.name));
+        return generic(name ? `issue tracker “${name}”` : "an issue tracker", ["name"]);
+      }
+
+      case "Issue": {
+        const label = L.issues.get(r.entityId) ?? (str(c.key) ? `${c.key}${str(c.title) ? ` “${clip(c.title as string, 60)}”` : ""}` : str(c.title) ? `issue “${clip(c.title as string, 60)}”` : "a deleted issue");
+        if (r.action === "create") return { summary: `Reported ${label}`, details: f.lines(c, ["title"]) };
+        if (r.action === "status" && Array.isArray(c.status)) {
+          const to = str(c.status[1]);
+          return { summary: `Moved ${label} to ${to ? ISSUE_STATUS_LABELS[to as IssueStatusValue] ?? enumLabel(to) : "a new status"}`, details: note("Note", c.note) };
+        }
+        return generic(label, ["title", "key"]);
       }
 
       case "AuditLog":

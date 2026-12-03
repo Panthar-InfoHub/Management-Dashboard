@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNavPending } from "@/components/layout/nav-pending";
 import {
+  Bug,
   LayoutDashboard, FolderKanban, Users, UserCircle,
   FileText, Bell, Settings, ClipboardCheck, ListTodo, CalendarClock, CalendarDays, NotebookPen, Plane, Inbox, ScrollText, Megaphone,
   PanelLeftClose, PanelLeft, BookOpen, type LucideIcon,
@@ -29,6 +30,7 @@ const navItems: NavItem[] = [
   { label: "Daily Updates", href: "/updates", icon: NotebookPen },
   { label: "Tasks", href: "/tasks", icon: ClipboardCheck },
   { label: "Projects", href: "/projects", icon: FolderKanban },
+  { label: "Issues", href: "/issues", icon: Bug },
   { label: "Teams", href: "/teams", icon: Users },
   { label: "Members", href: "/employees", icon: UserCircle },
   { label: "Attendance", href: "/attendance", icon: CalendarClock },
