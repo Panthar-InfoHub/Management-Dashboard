@@ -10,6 +10,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { tracksAttendance } from "@/features/access/roles";
 import type { GeoPoint } from "@/features/attendance/rules";
 import { recordClockIn, recordClockOut } from "@/features/attendance/service";
+import { getOfficeFor } from "@/features/attendance/queries";
 
 function refresh() {
   revalidatePath("/");
@@ -27,6 +28,7 @@ export async function clockInAction(input: { location?: GeoPoint | null }) {
   const employee = await requireTracked();
   const result = await recordClockIn({
     employeeId: employee.id,
+    office: await getOfficeFor(employee), // no extra lookup: the signed-in employee carries officeId
     location: input.location,
   });
   if (result.success) refresh();
@@ -38,6 +40,7 @@ export async function clockOutAction(input: { location?: GeoPoint | null }) {
   try {
     const result = await recordClockOut({
       employeeId: employee.id,
+      office: await getOfficeFor(employee),
       location: input.location,
     });
     refresh();

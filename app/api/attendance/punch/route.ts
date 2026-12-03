@@ -30,9 +30,10 @@ export async function POST(request: Request) {
 
   const location = extractPunchPoint(body);
 
+  // The employee row carries officeId, so this needs no extra lookup; reused below.
+  const office = await getOfficeFor(employee);
   let action: "CHECK_IN" | "CHECK_OUT";
   if (requestedAction === "AUTO") {
-    const office = await getOfficeFor(employee.id);
     const dateKey = todayKey(office.timezone, at);
     const open = await findOpenSessionOnDate(employee.id, dateKey);
     action = open ? "CHECK_OUT" : "CHECK_IN";
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     if (action === "CHECK_IN") {
       const result = await recordClockIn({
         employeeId: employee.id,
+        office,
         at,
         location,
         ignoreAccuracy: true,
@@ -68,6 +70,7 @@ export async function POST(request: Request) {
 
     const result = await recordClockOut({
       employeeId: employee.id,
+      office,
       at,
       location,
       ignoreAccuracy: true,

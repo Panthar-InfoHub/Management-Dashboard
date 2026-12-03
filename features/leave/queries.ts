@@ -145,7 +145,7 @@ export type RequestView = ReturnType<typeof presentRequest>;
 
 export async function getMyLeave(employee: AuthEmployee) {
   if (!tracksAttendance(employee.role)) return null;
-  const office = await getOfficeFor(employee.id);
+  const office = await getOfficeFor(employee);
   const today = todayKey(office.timezone);
   const year = leaveYearOf(today);
   const [balances, requests] = await Promise.all([
@@ -158,7 +158,7 @@ export async function getMyLeave(employee: AuthEmployee) {
 /** WFH and attendance-fix requests, shown on My Attendance. */
 export async function getMyAttendanceRequests(employee: AuthEmployee) {
   if (!tracksAttendance(employee.role)) return null;
-  const office = await getOfficeFor(employee.id);
+  const office = await getOfficeFor(employee);
   const today = todayKey(office.timezone);
   const requests = await db.request.findMany({
     where: { employeeId: employee.id, kind: { in: ["WFH", "ATTENDANCE_FIX", "LATE_ARRIVAL"] } },
@@ -193,7 +193,7 @@ export async function getInbox(viewer: AuthEmployee) {
   const scope = await getApproverScope(viewer);
   if (!scope) return null;
   const who = { id: { not: viewer.id }, ...(scope.all ? {} : inAnyTeam(scope.teamIds)) };
-  const office = await getOfficeFor(viewer.id).catch(() => null);
+  const office = await getOfficeFor(viewer).catch(() => null);
   const timeZone = office?.timezone ?? "Asia/Kolkata";
   const today = todayKey(timeZone);
 

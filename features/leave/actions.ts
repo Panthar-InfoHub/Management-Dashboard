@@ -106,7 +106,7 @@ async function requireTracked(): Promise<AuthEmployee> {
 
 export async function submitRequestAction(input: SubmitInput) {
   const employee = await requireTracked();
-  const office = await getOfficeFor(employee.id);
+  const office = await getOfficeFor(employee);
   const today = todayKey(office.timezone);
 
   const reason = input.reason?.trim() ?? "";
@@ -245,7 +245,7 @@ export async function submitRequestAction(input: SubmitInput) {
 /** What is recorded for one of my days, to start the fix form from. Times are "HH:mm". */
 export async function getMyFixDayAction(dateKey: string) {
   const employee = await requireTracked();
-  const office = await getOfficeFor(employee.id);
+  const office = await getOfficeFor(employee);
   fromDateKey(dateKey);
   const row = await db.attendance.findUnique({
     where: { employeeId_date: { employeeId: employee.id, date: fromDateKey(dateKey) } },
@@ -267,7 +267,7 @@ export async function cancelRequestAction(requestId: string) {
   const request = await db.request.findUnique({ where: { id: requestId } });
   if (!request || request.employeeId !== employee.id) throw new UserError("Request not found.");
 
-  const office = await getOfficeFor(employee.id);
+  const office = await getOfficeFor(employee);
   const today = todayKey(office.timezone);
   const startKey = request.startDate.toISOString().slice(0, 10);
   const cancellable = request.status === "PENDING" || (request.status === "APPROVED" && startKey > today);

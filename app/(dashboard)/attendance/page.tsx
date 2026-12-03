@@ -43,14 +43,15 @@ function AttendanceSkeleton() {
 async function AttendanceBody({ searchParams }: { searchParams: Promise<Params> }) {
   await connection();
   const [me, params] = await Promise.all([getCurrentEmployee(), searchParams]);
-  const scope = await getAttendanceScope(me);
+  // Independent lookups in one round (office: none for Super Admins, who aren't tracked).
+  const [scope, office] = await Promise.all([getAttendanceScope(me), tracksAttendance(me.role) ? getOfficeFor(me) : null]);
   const teamLink = scope && (
     <Button asChild variant="outline" size="sm" className="gap-2">
       <Link href="/attendance/team"><Users className="h-4 w-4" /> Team Attendance</Link>
     </Button>
   );
 
-  if (!tracksAttendance(me.role)) {
+  if (!office) {
     return (
       <div className="space-y-4">
         {teamLink && <div className="flex justify-end">{teamLink}</div>}
@@ -59,12 +60,11 @@ async function AttendanceBody({ searchParams }: { searchParams: Promise<Params> 
     );
   }
 
-  const office = await getOfficeFor(me.id);
   const today = todayKey(office.timezone);
   const current = today.slice(0, 7);
   const monthKey = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) && params.month <= current ? params.month : current;
   const fixDate = params.fix && /^\d{4}-\d{2}-\d{2}$/.test(params.fix) && params.fix <= today ? params.fix : undefined;
-  const [month, requests] = await Promise.all([getMonth(me.id, monthKey), getMyAttendanceRequests(me)]);
+  const [month, requests] = await Promise.all([getMonth(me, monthKey), getMyAttendanceRequests(me)]);
 
   return (
     <div className="space-y-10">

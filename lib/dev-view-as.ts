@@ -23,7 +23,7 @@ export async function getViewAsEmployee(realId: string): Promise<AuthEmployee | 
     select: {
       id: true, clerkId: true, email: true, firstName: true,
       lastName: true, role: true, status: true, teamId: true,
-      avatarUrl: true, designation: true,
+      avatarUrl: true, designation: true, officeId: true,
     },
   });
 }

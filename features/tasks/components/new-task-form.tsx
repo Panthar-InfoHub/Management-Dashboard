@@ -123,8 +123,9 @@ export function NewTaskForm({
       assigneeIds: form.assigneeIds,
       ownerId: form.ownerId || null,
       priority: form.priority,
-      startDate: form.startDate ? new Date(`${form.startDate}T00:00:00`) : undefined,
-      dueDate: form.dueDate ? new Date(`${form.dueDate}T23:59:59.999`) : undefined,
+      // Plain days: the server stores them in India's calendar.
+      startDate: form.startDate || undefined,
+      dueDate: form.dueDate || undefined,
       outside: form.assigneeIds.some((id) => !allowed.has(id)),
     };
     startTransition(async () => {

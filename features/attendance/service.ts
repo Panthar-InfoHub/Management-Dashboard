@@ -8,6 +8,7 @@ import {
 } from "@/features/attendance/rules";
 import { dayKindOn, findOpenSession, getOfficeFor } from "@/features/attendance/queries";
 import { getCoverage } from "@/features/leave/queries";
+import type { OfficeSettings } from "@/features/attendance/settings";
 
 export function cleanPoint(point: GeoPoint | null | undefined, { ignoreAccuracy = false } = {}): GeoPoint | null {
   if (!point) return null;
@@ -48,33 +49,29 @@ export async function findOpenSessionOnDate(employeeId: string, dateKey: string)
 
 export async function recordClockIn(input: {
   employeeId: string;
+  /** The person's office, when the caller already has it (saves a lookup). */
+  office?: OfficeSettings;
   at?: Date;
   location?: GeoPoint | null;
   ignoreAccuracy?: boolean;
 }) {
   const { employeeId, ignoreAccuracy = false } = input;
-  const office = await getOfficeFor(employeeId);
+  const office = input.office ?? await getOfficeFor(employeeId);
   const now = input.at ?? new Date();
   const dateKey = todayKey(office.timezone, now);
   const date = fromDateKey(dateKey);
 
-  // 1. Already in on this day? Blocked. Open from an earlier day? Close it as missed.
-  let closedMissed: string | null = null;
-  const open = await findOpenSession(employeeId);
-  if (open?.checkInAt) {
-    const openKey = toDateKey(open.date);
-    if (openKey === dateKey) {
-      throw new UserError(`You already clocked in today at ${formatClock(open.checkInAt, office.timezone)}.`);
-    }
-    if (isSessionExpired(openKey, dateKey)) {
-      await markMissedCheckout(open.id);
-      closedMissed = dayLabel(open.date);
-    }
-  }
-
-  // What the day is for this person: office calendar, approved leave or WFH,
-  // a WFH request still waiting, and whether they may work from home freely.
-  const [baseKind, coverage, pending, person, excused, lateArrival] = await Promise.all([
+  // Every read the clock-in needs, in one round: they don't depend on each other.
+  // (Then the checks run in the same order as before.)
+  const [open, existing, baseKind, coverage, pending, person, excused, lateArrival] = await Promise.all([
+    findOpenSession(employeeId),
+    // One clock-in and one clock-out per day.
+    db.attendance.findUnique({
+      where: { employeeId_date: { employeeId, date } },
+      select: { id: true, checkInAt: true, checkOutAt: true },
+    }),
+    // What the day is for this person: office calendar, approved leave or WFH,
+    // a WFH request still waiting, and whether they may work from home freely.
     dayKindOn(office, dateKey),
     getCoverage([employeeId], dateKey, dateKey).then((m) => m.get(employeeId)?.get(dateKey) ?? null),
     db.request.findFirst({
@@ -92,6 +89,20 @@ export async function recordClockIn(input: {
       select: { excuseLate: true, arriveBy: true },
     }),
   ]);
+
+  // 1. Already in on this day? Blocked. Open from an earlier day? Close it as missed.
+  let closedMissed: string | null = null;
+  if (open?.checkInAt) {
+    const openKey = toDateKey(open.date);
+    if (openKey === dateKey) {
+      throw new UserError(`You already clocked in today at ${formatClock(open.checkInAt, office.timezone)}.`);
+    }
+    if (isSessionExpired(openKey, dateKey)) {
+      await markMissedCheckout(open.id);
+      closedMissed = dayLabel(open.date);
+    }
+  }
+
   if (coverage?.kind === "LEAVE" && !coverage.halfDay) {
     throw new UserError(`You're on ${coverage.typeName ?? "leave"} today. Cancel the leave first if you're working.`);
   }
@@ -119,10 +130,6 @@ export async function recordClockIn(input: {
   // 2. One clock-in and one clock-out per day. Clocked out already: the day is
   //    done. (Clocking in again counted the break as work, so it's off for now;
   //    a wrong clock-out is fixed with Correct My Time.)
-  const existing = await db.attendance.findUnique({
-    where: { employeeId_date: { employeeId, date } },
-    select: { id: true, checkInAt: true, checkOutAt: true },
-  });
   if (existing?.checkInAt && !existing.checkOutAt) {
     throw new UserError(`You already clocked in today at ${formatClock(existing.checkInAt, office.timezone)}.`);
   }
@@ -165,22 +172,17 @@ export async function recordClockIn(input: {
       : missedArriveBy && outcome.status === "HALF_DAY" ? ("PENDING" as const) : null,
   };
 
-  let recordId: string;
+  // The day and its CHECK_IN event in one write.
+  const event = { create: { employeeId, type: "CHECK_IN" as const, at: now, location: location ?? undefined } };
   try {
-    const record = existing
-      ? await db.attendance.update({ where: { id: existing.id }, data })
-      : await db.attendance.create({ data: { ...data, employeeId, date } });
-    recordId = record.id;
+    if (existing) await db.attendance.update({ where: { id: existing.id }, data: { ...data, events: event }, select: { id: true } });
+    else await db.attendance.create({ data: { ...data, employeeId, date, events: event }, select: { id: true } });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       throw new UserError("You already clocked in today.");
     }
     throw err;
   }
-
-  await db.attendanceEvent.create({
-    data: { attendanceId: recordId, employeeId, type: "CHECK_IN", at: now, location: location ?? undefined },
-  });
 
   const time = formatClock(now, office.timezone);
   const notes = [
@@ -196,17 +198,24 @@ export async function recordClockIn(input: {
 
 export async function recordClockOut(input: {
   employeeId: string;
+  /** The person's office, when the caller already has it (saves a lookup). */
+  office?: OfficeSettings;
   at?: Date;
   location?: GeoPoint | null;
   ignoreAccuracy?: boolean;
 }) {
   const { employeeId, ignoreAccuracy = false } = input;
-  const office = await getOfficeFor(employeeId);
+  const office = input.office ?? await getOfficeFor(employeeId);
   const now = input.at ?? new Date();
   const today = todayKey(office.timezone, now);
 
-  const openOnDate = await findOpenSessionOnDate(employeeId, today);
-  const open = openOnDate ?? await findOpenSession(employeeId);
+  // Today's open session, any open session (an earlier day's), and today's leave: one round.
+  const [openOnDate, anyOpen, coverageMap] = await Promise.all([
+    findOpenSessionOnDate(employeeId, today),
+    findOpenSession(employeeId),
+    getCoverage([employeeId], today, today),
+  ]);
+  const open = openOnDate ?? anyOpen;
   if (!open?.checkInAt) throw new UserError("You haven't clocked in today.");
   if (isSessionExpired(toDateKey(open.date), today)) {
     await markMissedCheckout(open.id);
@@ -224,7 +233,7 @@ export async function recordClockOut(input: {
   const point = cleanPoint(input.location, { ignoreAccuracy });
   const location = point ? { lat: point.lat, lng: point.lng, accuracy: point.accuracy ?? null } : undefined;
   const minutes = workedMinutes(open.checkInAt, now);
-  const coverage = (await getCoverage([employeeId], today, today)).get(employeeId)?.get(today) ?? null;
+  const coverage = coverageMap.get(employeeId)?.get(today) ?? null;
   const halfDayLeave = coverage?.kind === "LEAVE" && !!coverage.halfDay;
   const rawFlags = checkoutFlags({
     dayKind: open.dayKind,
@@ -257,10 +266,10 @@ export async function recordClockOut(input: {
       missedCheckout: false,
       ...flags,
       ...(outcome && { status: outcome.status, isLate: outcome.isLate }),
+      // Its CHECK_OUT event in the same write.
+      events: { create: { employeeId, type: "CHECK_OUT", at: now, location } },
     },
-  });
-  await db.attendanceEvent.create({
-    data: { attendanceId: open.id, employeeId, type: "CHECK_OUT", at: now, location },
+    select: { id: true },
   });
 
   const shortDay = outcome?.status === "HALF_DAY" && office.minFullDayMinutes != null && minutes < office.minFullDayMinutes;

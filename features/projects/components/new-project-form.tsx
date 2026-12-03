@@ -88,8 +88,8 @@ export function NewProjectForm({
           priority: form.priority,
           leadId: form.leadId,
           teamId: form.teamId,
-          startDate: form.startDate ? new Date(`${form.startDate}T00:00:00`) : undefined,
-          endDate: form.endDate ? new Date(`${form.endDate}T23:59:59.999`) : undefined,
+          startDate: form.startDate || undefined,
+          endDate: form.endDate || undefined,
           addTeamMembers: form.addTeamMembers,
         });
         toast.success(`${form.name} created`);

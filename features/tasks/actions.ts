@@ -3,7 +3,7 @@ import { UserError } from "@/lib/errors";
 
 import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
-import { endOfDayAt } from "@/features/attendance/calendar";
+import { endOfDayAt, startOfDayAt } from "@/features/attendance/calendar";
 import { revalidatePath } from "next/cache";
 import { assertAssignable, canAddTaskTo } from "@/features/tasks/assignees";
 import { audit, diffFields } from "@/lib/audit";
@@ -60,12 +60,18 @@ function assertDoneNote(note: string | null | undefined): string {
   return text;
 }
 
-function toDate(value: Date | string | undefined | null): Date | null {
+/** A picked day, "YYYY-MM-DD". The server turns it into a moment in India's calendar, so every path stores days the same way. */
+export type DayKey = string;
+
+function dayKeyOrNull(value: DayKey | undefined | null): string | null {
   if (!value) return null;
-  const date = new Date(value);
-  if (isNaN(date.getTime())) throw new UserError("Invalid date.");
-  return date;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new UserError("Invalid date.");
+  return value;
 }
+/** Start date: 00:00 that day in India. */
+const dayStart = (value: DayKey | undefined | null) => { const k = dayKeyOrNull(value); return k ? startOfDayAt(k) : null; };
+/** Due date: 23:59:59.999 that day in India, so it's overdue only once the day is over. */
+const dayEnd = (value: DayKey | undefined | null) => { const k = dayKeyOrNull(value); return k ? endOfDayAt(k) : null; };
 
 /** Refresh every page that shows this task: board, detail, parent, project, dashboard. */
 function revalidateTaskViews(task: { id: string; projectId: string | null; parentId?: string | null }) {
@@ -123,8 +129,8 @@ export async function createTaskAction(data: {
   assigneeIds?: string[];
   ownerId?: string | null;
   priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  startDate?: Date;
-  dueDate?: Date;
+  startDate?: DayKey;
+  dueDate?: DayKey;
   /** Allow people outside the project (leads and admins only). */
   outside?: boolean;
 }) {
@@ -140,8 +146,8 @@ export async function createTaskAction(data: {
   }
   const { ownerId, assigneeIds } = ownerAndAssignees(data.ownerId, uniqueIds(data.assigneeIds));
   await assertAssignable(projectId, assigneeIds, [], { outside: data.outside });
-  const startDate = toDate(data.startDate);
-  const dueDate = toDate(data.dueDate);
+  const startDate = dayStart(data.startDate);
+  const dueDate = dayEnd(data.dueDate);
   if (startDate && dueDate && dueDate < startDate) throw new UserError("The due date is before the start date.");
 
   // New tasks go to the top of To Do
@@ -184,8 +190,8 @@ export async function updateTaskAction(taskId: string, data: {
   assigneeIds?: string[];
   ownerId?: string | null;
   priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  startDate?: Date;
-  dueDate?: Date;
+  startDate?: DayKey;
+  dueDate?: DayKey;
   outside?: boolean;
 }) {
   if (!data.title?.trim()) throw new UserError("Task title is required.");
@@ -224,8 +230,8 @@ export async function updateTaskAction(taskId: string, data: {
     description: data.description,
     projectId,
     priority: data.priority,
-    startDate: toDate(data.startDate),
-    dueDate: toDate(data.dueDate),
+    startDate: dayStart(data.startDate),
+    dueDate: dayEnd(data.dueDate),
     ownerId,
   };
   if (next.startDate && next.dueDate && next.dueDate < next.startDate) throw new UserError("The due date is before the start date.");
@@ -381,7 +387,7 @@ export async function createSubtaskAction(parentId: string, data: {
   assigneeIds?: string[];
   /** @deprecated use assigneeIds */
   assigneeId?: string;
-  dueDate?: string | Date | null;
+  dueDate?: DayKey | null;
   outside?: boolean;
 }) {
   if (!data.title?.trim()) throw new UserError("Subtask title is required.");
@@ -407,7 +413,7 @@ export async function createSubtaskAction(parentId: string, data: {
   }
   await assertAssignable(parentTask.projectId, assigneeIds, [], { outside: data.outside });
 
-  const dueDate = toDate(data.dueDate);
+  const dueDate = dayEnd(data.dueDate);
   if (dueDate && parentTask.dueDate && dueDate > parentTask.dueDate) {
     throw new UserError(`A subtask can't be due after its parent (${parentTask.dueDate.toISOString().slice(0, 10)}).`);
   }
@@ -594,6 +600,9 @@ export type BulkTaskChange =
  * same rules as the single-task actions; ones you can't change are skipped
  * and counted, so one locked task doesn't block the rest.
  */
+/** How many tasks a bulk change works on at once. */
+const BULK_CONCURRENCY = 8;
+
 export async function bulkUpdateTasksAction(taskIds: string[], change: BulkTaskChange) {
   const ids = uniqueIds(taskIds).slice(0, 200);
   if (ids.length === 0) throw new UserError("Select at least one task.");
@@ -602,7 +611,7 @@ export async function bulkUpdateTasksAction(taskIds: string[], change: BulkTaskC
   let updated = 0;
   const skipped: string[] = [];
   const newlyOwned: string[] = [];
-  for (const id of ids) {
+  const applyOne = async (id: string) => {
     try {
       if (change.kind === "status") await updateTaskStatusAction(id, change.status, undefined, change.doneNote);
       else if (change.kind === "priority") await updateTaskPriorityAction(id, change.priority);
@@ -611,6 +620,18 @@ export async function bulkUpdateTasksAction(taskIds: string[], change: BulkTaskC
       updated++;
     } catch (err) {
       skipped.push(err instanceof UserError ? err.message : "Couldn't be changed.");
+    }
+  };
+  // Several at a time instead of one by one (each change is a few round trips).
+  // Subtasks whose main task is also selected go first: a main task can only be
+  // Done once its subtasks are.
+  const parents = await db.task.findMany({ where: { id: { in: ids } }, select: { id: true, parentId: true } });
+  const selected = new Set(ids);
+  const first = parents.filter((t) => t.parentId && selected.has(t.parentId)).map((t) => t.id);
+  const firstSet = new Set(first);
+  for (const group of [first, ids.filter((id) => !firstSet.has(id))]) {
+    for (let i = 0; i < group.length; i += BULK_CONCURRENCY) {
+      await Promise.all(group.slice(i, i + BULK_CONCURRENCY).map(applyOne));
     }
   }
   if (change.kind === "owner" && newlyOwned.length) await notifyOwnerOfMany(newlyOwned, change.ownerId);
@@ -646,9 +667,8 @@ export async function setTaskDueDateAction(taskId: string, dueDate: string | nul
   const allowed = (await checkPermission("task:update", task.projectId ?? undefined)) || task.creatorId === employee.id;
   if (!allowed) throw new UserError("You do not have permission to change this task's due date.");
 
-  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new UserError("Invalid date.");
   // End of that day in India, not in the server's UTC (which showed as the next day).
-  const due = dueDate ? endOfDayAt(dueDate) : null;
+  const due = dayEnd(dueDate);
   if (due && task.startDate && due < task.startDate) throw new UserError("The due date is before the start date.");
   if (due && task.parent?.dueDate && due > task.parent.dueDate) throw new UserError("A subtask can't be due after its main task.");
 

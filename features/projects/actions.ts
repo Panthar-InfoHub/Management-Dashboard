@@ -102,8 +102,10 @@ export async function createProjectAction(data: {
   teamId: string;
   status: string;
   priority: string;
-  startDate?: Date;
-  endDate?: Date;
+  /** "YYYY-MM-DD" */
+  startDate?: string;
+  /** "YYYY-MM-DD" */
+  endDate?: string;
   addTeamMembers?: boolean;
   /** Short code for task IDs; suggested from the name when empty. */
   key?: string;
@@ -145,8 +147,8 @@ export async function createProjectAction(data: {
       teamId: data.teamId,
       status: data.status as ProjectStatus,
       priority: data.priority as TaskPriority,
-      startDate: data.startDate,
-      endDate: data.endDate,
+      startDate: data.startDate ? startOfDayAt(data.startDate) : null,
+      endDate: data.endDate ? endOfDayAt(data.endDate) : null,
       members: {
         create: membersToAdd
       }

@@ -70,7 +70,7 @@ export async function resolveEmployee(body: Record<string, unknown>, superAdminM
 
   const employee = await db.employee.findUnique({
     where,
-    select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true },
+    select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true, officeId: true },
   });
   if (!employee) return { error: NextResponse.json({ error: "Employee not found." }, { status: 404 }) };
   if (employee.status === "INACTIVE") return { error: NextResponse.json({ error: "Employee account is inactive." }, { status: 403 }) };

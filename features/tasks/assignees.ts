@@ -161,20 +161,20 @@ export async function getAssignableIdsByProject(projectIds: string[]): Promise<R
   );
 }
 
-/** For forms: per project id (plus "GENERAL"), may the viewer assign people from outside it? */
-export async function getOutsideAllowed(projectIds: string[]): Promise<Record<string, boolean>> {
-  const ids = [...projectIds, null];
-  // Company-wide rights (admins, presets, global grants) answer for every project in one check.
-  if (await canAssignOutside(null)) return Object.fromEntries(ids.map((id) => [id ?? "GENERAL", true]));
-  const flags = await Promise.all(ids.map((id) => canAssignOutside(id)));
-  return Object.fromEntries(ids.map((id, i) => [id ?? "GENERAL", flags[i]]));
-}
-
 /**
  * Everything the New and Edit task forms need, by one set of rules:
  * the projects you can add to (plus `keep`, the task's own project when
  * editing), who can be assigned on each, and where only you can be.
  */
+/** The ids among `ids` that match a projectsWithPermission() filter ({} = all of them). */
+async function projectIdsWhere(ids: string[], where: Awaited<ReturnType<typeof projectsWithPermission>>): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  if (!where.OR) return new Set(ids);
+  if (where.OR.length === 0) return new Set();
+  const rows = await db.project.findMany({ where: { id: { in: ids }, OR: where.OR }, select: { id: true } });
+  return new Set(rows.map((r) => r.id));
+}
+
 export async function getTaskFormOptions(keep?: { id: string; name: string } | null) {
   const me = await getCurrentEmployee();
   const [projects, employees] = await Promise.all([
@@ -193,19 +193,25 @@ export async function getTaskFormOptions(keep?: { id: string; name: string } | n
   if (keep && !projects.some((p) => p.id === keep.id)) projects.unshift(keep);
 
   const ids = projects.map((p) => p.id);
-  const [assignableByProject, general, outsideAllowed, manageable] = await Promise.all([
+  // Which of these projects this person can run (assign others) or reach outside of.
+  // One query per question for all projects, not a permission check per project.
+  const [assignableByProject, general, manageable, outside, outsideGeneral] = await Promise.all([
     getAssignableIdsByProject(ids),
     getGeneralAssignable(),
-    getOutsideAllowed(ids),
-    Promise.all(ids.map((id) => canAssignOthers(id))),
+    projectIdsWhere(ids, await projectsWithPermission(me, [...MANAGE_TASKS])),
+    projectIdsWhere(ids, await projectsWithPermission(me, ["task:assign", "task:update"])),
+    canAssignOutside(null),
   ]);
   assignableByProject.GENERAL = general.map((e) => e.id);
-  // A member who can't assign others: the list is just them.
+  const outsideAllowed: Record<string, boolean> = { GENERAL: outsideGeneral };
   const selfOnly: Record<string, boolean> = {};
-  ids.forEach((id, i) => {
-    if (manageable[i]) return;
-    selfOnly[id] = true;
-    assignableByProject[id] = [me.id];
-  });
+  for (const id of ids) {
+    outsideAllowed[id] = outside.has(id);
+    // A member who can't assign others: the list is just them.
+    if (!manageable.has(id)) {
+      selfOnly[id] = true;
+      assignableByProject[id] = [me.id];
+    }
+  }
   return { projects, employees, assignableByProject, outsideAllowed, selfOnly, meId: me.id };
 }

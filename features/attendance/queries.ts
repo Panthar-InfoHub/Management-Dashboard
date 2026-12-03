@@ -14,12 +14,18 @@ import { trackedFrom } from "@/features/attendance/policy";
 import { inAnyTeam } from "@/features/teams/membership";
 
 /** The office an employee clocks in at: their own, else the default. */
-export const getOfficeFor = cache(async (employeeId: string): Promise<OfficeSettings> => {
-  const [offices, employee] = await Promise.all([
+/**
+ * A person's office. Pass the employee when you have it (its officeId saves a
+ * database round trip); pass an id otherwise.
+ */
+export const getOfficeFor = cache(async (who: string | { id: string; officeId: string | null }): Promise<OfficeSettings> => {
+  const [offices, officeId] = await Promise.all([
     getOffices(),
-    db.employee.findUnique({ where: { id: employeeId }, select: { officeId: true } }),
+    typeof who === "string"
+      ? db.employee.findUnique({ where: { id: who }, select: { officeId: true } }).then((e) => e?.officeId ?? null)
+      : who.officeId,
   ]);
-  const office = offices.find((o) => o.id === employee?.officeId) ?? offices.find((o) => o.isDefault) ?? offices[0];
+  const office = offices.find((o) => o.id === officeId) ?? offices.find((o) => o.isDefault) ?? offices[0];
   if (!office) throw new UserError("No office is set up. Ask an admin to add one in Settings → Office.");
   return office;
 });
@@ -137,7 +143,7 @@ export async function findOpenSession(employeeId: string) {
 /** The dashboard clock card. Null for people who aren't tracked (Super Admins). */
 export async function getMyToday(employee: AuthEmployee) {
   if (!tracksAttendance(employee.role)) return null;
-  const office = await getOfficeFor(employee.id);
+  const office = await getOfficeFor(employee);
   const dateKey = todayKey(office.timezone);
   const date = fromDateKey(dateKey);
   const [baseKind, record, coverage, pendingWfh, person] = await Promise.all([
@@ -165,9 +171,10 @@ export async function getMyToday(employee: AuthEmployee) {
 }
 
 /** One person's month, every day filled in. `monthKey` is "YYYY-MM". */
-export async function getMonth(employeeId: string, monthKey: string) {
+export async function getMonth(employee: { id: string; officeId: string | null }, monthKey: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) throw new UserError("Invalid month.");
-  const office = await getOfficeFor(employeeId);
+  const employeeId = employee.id;
+  const office = await getOfficeFor(employee);
   const [year, month] = monthKey.split("-").map(Number);
   const first = `${monthKey}-01`;
   const last = toDateKey(new Date(Date.UTC(year, month, 0)));
