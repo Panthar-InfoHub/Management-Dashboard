@@ -36,10 +36,14 @@ async function openTracker(me: AuthEmployee, trackerId: string) {
 
 /** The issue and its tracker, if this person can open the tracker. */
 async function openIssue(me: AuthEmployee, issueId: string) {
-  const issue = await db.issue.findUnique({ where: { id: issueId }, select: { id: true, trackerId: true, number: true, title: true, status: true, reporterId: true } });
-  if (!issue) throw new UserError("Issue not found.");
-  const tracker = await openTracker(me, issue.trackerId);
-  return { issue, tracker };
+  const row = await db.issue.findUnique({
+    where: { id: issueId },
+    select: { id: true, trackerId: true, number: true, title: true, status: true, reporterId: true, assignees: { select: { id: true } } },
+  });
+  if (!row) throw new UserError("Issue not found.");
+  const tracker = await openTracker(me, row.trackerId);
+  const { assignees, ...rest } = row;
+  return { issue: { ...rest, assigneeIds: assignees.map((a) => a.id) }, tracker };
 }
 
 /** Throw unless every id is someone with access to the tracker. */
@@ -47,6 +51,25 @@ async function assertAssignable(tracker: Parameters<typeof trackerPeopleWhere>[0
   if (ids.length === 0) return;
   const ok = await db.employee.count({ where: { id: { in: ids }, ...trackerPeopleWhere(tracker) } });
   if (ok !== ids.length) throw new UserError("Only people with access to this tracker can be assigned. Add them under Tracker Settings first.");
+}
+
+/**
+ * In-app notification for people newly assigned to an issue. Not the person
+ * doing it: you don't need telling about your own change.
+ */
+async function notifyAssigned(me: AuthEmployee, issue: { id: string; number: number; title: string }, tracker: { id: string; key: string }, ids: string[]) {
+  const recipients = ids.filter((id) => id !== me.id);
+  if (recipients.length === 0) return;
+  const key = `${tracker.key}-${issue.number}`;
+  await db.notification.createMany({
+    data: recipients.map((recipientId) => ({
+      recipientId,
+      type: "ISSUE_ASSIGNED",
+      title: "Issue Assigned",
+      message: `${me.firstName} ${me.lastName} assigned you ${key}: ${issue.title}`,
+      actionUrl: `/issues/${tracker.id}?issue=${issue.id}`,
+    })),
+  });
 }
 
 // ─── Trackers ───
@@ -179,6 +202,7 @@ export async function reportIssueAction(trackerId: string, input: IssueInput) {
     });
   });
   audit({ actorId: me.id, entity: "Issue", entityId: issue.id, action: "create", changes: { title: data.title, severity: data.severity, assigneeIds } });
+  await notifyAssigned(me, { id: issue.id, number: issue.number, title: data.title! }, tracker, assigneeIds);
   refresh(trackerId);
   return { id: issue.id, key: `${tracker.key}-${issue.number}` };
 }
@@ -189,11 +213,17 @@ export async function updateIssueAction(issueId: string, input: Partial<IssueInp
   const data = cleanIssueInput(input);
   const assigneeIds = input.assigneeIds === undefined ? undefined : unique(input.assigneeIds);
   if (assigneeIds) await assertAssignable(tracker, assigneeIds);
-  await db.issue.update({
+  const updated = await db.issue.update({
     where: { id: issueId },
     data: { ...data, ...(assigneeIds && { assignees: { set: assigneeIds.map((id) => ({ id })) } }) },
+    select: { title: true },
   });
   audit({ actorId: me.id, entity: "Issue", entityId: issueId, action: "update", changes: JSON.parse(JSON.stringify({ ...data, assigneeIds })) });
+  // Only people newly added are notified.
+  if (assigneeIds) {
+    const added = assigneeIds.filter((id) => !issue.assigneeIds.includes(id));
+    await notifyAssigned(me, { id: issueId, number: issue.number, title: updated.title }, tracker, added);
+  }
   refresh(issue.trackerId);
   return { success: true };
 }

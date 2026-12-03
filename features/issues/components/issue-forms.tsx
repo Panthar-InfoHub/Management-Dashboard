@@ -117,6 +117,8 @@ export function IssueSheet({ issue, trackerKey, people, canDelete, onClose, onSt
       try {
         await updateIssueAction(issue.id, form);
         toast.success(`${issueKey(trackerKey, issue.number)} saved`);
+        // Done with it: close the sheet and show the list with the change.
+        onClose();
         router.refresh();
       } catch (err) {
         toast.error(errorMessage(err, "Changes not saved. Try again."));
@@ -170,10 +172,13 @@ export function IssueSheet({ issue, trackerKey, people, canDelete, onClose, onSt
                 onConfirm={async () => { await deleteIssueAction(issue.id); onClose(); router.refresh(); return `${issueKey(trackerKey, issue.number)} deleted`; }}
               />
             ) : <span />}
-            <Button type="submit" size="sm" disabled={isPending}
-              disabledReason={form.title.trim().length < 3 ? "Add a short title (at least 3 characters)." : !dirty && "Nothing has changed yet."}>
-              {isPending ? "Saving…" : "Save Changes"}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={isPending}>Cancel</Button>
+              <Button type="submit" size="sm" disabled={isPending}
+                disabledReason={form.title.trim().length < 3 ? "Add a short title (at least 3 characters)." : !dirty && "Nothing has changed yet."}>
+                {isPending ? "Saving…" : "Save Changes"}
+              </Button>
+            </div>
           </div>
         </form>
       </SheetContent>

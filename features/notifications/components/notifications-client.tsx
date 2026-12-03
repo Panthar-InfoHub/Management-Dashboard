@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { Check, CheckCheck, ClipboardCheck, Users, FolderOpen, ArrowRight } from "lucide-react";
+import { Check, CheckCheck, ClipboardCheck, Users, FolderOpen, ArrowRight, Bug } from "lucide-react";
 import { markNotificationAsReadAction, markAllNotificationsAsReadAction } from "@/features/notifications/actions";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ const categoryIcons: Record<string, { icon: React.ElementType; color: string }> 
   TASK_ASSIGNED: { icon: ClipboardCheck, color: "text-blue-500 bg-blue-500/10" },
   TEAM_ADDED: { icon: Users, color: "text-purple-500 bg-purple-500/10" },
   PROJECT_ADDED: { icon: FolderOpen, color: "text-amber-500 bg-amber-500/10" },
+  ISSUE_ASSIGNED: { icon: Bug, color: "text-red-500 bg-red-500/10" },
 };
 
 export function NotificationsClient({ initialNotifications }: { initialNotifications: Notification[] }) {
