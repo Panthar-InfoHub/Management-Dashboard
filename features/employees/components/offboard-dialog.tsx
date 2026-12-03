@@ -1,4 +1,5 @@
 "use client";
+import { format } from "date-fns";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 
@@ -26,7 +27,7 @@ function Item({ ok, children }: { ok: boolean; children: React.ReactNode }) {
 export function OffboardDialog({ employeeId, name, checklist }: { employeeId: string; name: string; checklist: OffboardingChecklist }) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const [reason, setReason] = useState("");
   const [unassignTasks, setUnassignTasks] = useState(true);
   const blocked = checklist.ledProjects.length > 0 || checklist.ledTeams.length > 0;

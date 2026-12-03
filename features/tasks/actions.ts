@@ -3,6 +3,7 @@ import { UserError } from "@/lib/errors";
 
 import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
+import { endOfDayAt } from "@/features/attendance/calendar";
 import { revalidatePath } from "next/cache";
 import { assertAssignable, canAddTaskTo } from "@/features/tasks/assignees";
 import { audit, diffFields } from "@/lib/audit";
@@ -645,8 +646,9 @@ export async function setTaskDueDateAction(taskId: string, dueDate: string | nul
   const allowed = (await checkPermission("task:update", task.projectId ?? undefined)) || task.creatorId === employee.id;
   if (!allowed) throw new UserError("You do not have permission to change this task's due date.");
 
-  const due = dueDate ? new Date(`${dueDate}T23:59:59.999`) : null;
-  if (due && isNaN(due.getTime())) throw new UserError("Invalid date.");
+  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new UserError("Invalid date.");
+  // End of that day in India, not in the server's UTC (which showed as the next day).
+  const due = dueDate ? endOfDayAt(dueDate) : null;
   if (due && task.startDate && due < task.startDate) throw new UserError("The due date is before the start date.");
   if (due && task.parent?.dueDate && due > task.parent.dueDate) throw new UserError("A subtask can't be due after its main task.");
 

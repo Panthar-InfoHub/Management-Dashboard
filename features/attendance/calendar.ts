@@ -76,6 +76,19 @@ function zoneOffsetMinutes(timeZone: string, at: Date): number {
 }
 
 /** "2026-11-25" + "09:30" in a timezone → the UTC instant. */
+/** The company's timezone: dates people pick ("5 Dec") mean this calendar day. Servers run in UTC. */
+export const COMPANY_TZ = "Asia/Kolkata";
+
+/** First moment of a calendar day in the company timezone ("2026-12-05" → 5 Dec 00:00 IST). */
+export function startOfDayAt(dateKey: string, timeZone: string = COMPANY_TZ): Date {
+  return zonedDateTime(dateKey, "00:00", timeZone);
+}
+
+/** Last moment of a calendar day in the company timezone (5 Dec 23:59:59.999 IST). For due dates and deadlines. */
+export function endOfDayAt(dateKey: string, timeZone: string = COMPANY_TZ): Date {
+  return new Date(zonedDateTime(dateKey, "23:59", timeZone).getTime() + 59_999);
+}
+
 export function zonedDateTime(dateKey: string, hhmm: string, timeZone: string): Date {
   const minutes = parseHHmm(hhmm);
   const guess = new Date(fromDateKey(dateKey).getTime() + minutes * 60_000);

@@ -1,4 +1,5 @@
 "use client";
+import { format } from "date-fns";
 import type { getEmployees } from "@/features/employees/queries";
 
 type DirectoryEmployee = Awaited<ReturnType<typeof getEmployees>>[number];
@@ -42,7 +43,7 @@ export function EmployeesClient({ initialEmployees, teams = [], canViewProfiles 
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
-  const emptyNewEmp = { firstName: "", lastName: "", email: "", role: "MEMBER" as AccessRole, employmentType: "FULL_TIME" as EmploymentTypeValue, teamIds: [] as string[], codeType: "none", designation: "", password: "", joinDate: new Date().toISOString().split("T")[0] };
+  const emptyNewEmp = { firstName: "", lastName: "", email: "", role: "MEMBER" as AccessRole, employmentType: "FULL_TIME" as EmploymentTypeValue, teamIds: [] as string[], codeType: "none", designation: "", password: "", joinDate: format(new Date(), "yyyy-MM-dd") };
   const [newEmp, setNewEmp] = useState(emptyNewEmp);
   const [setCustomPassword, setSetCustomPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -51,7 +52,7 @@ export function EmployeesClient({ initialEmployees, teams = [], canViewProfiles 
   const [codeEmpOpen, setCodeEmpOpen] = useState(false);
   const [codeEmpTarget, setCodeEmpTarget] = useState<DirectoryEmployee | null>(null);
   const [codeType, setCodeType] = useState<"PANTHAR" | "KAVACHX">("PANTHAR");
-  const [joinDateStr, setJoinDateStr] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [joinDateStr, setJoinDateStr] = useState<string>(() => format(new Date(), "yyyy-MM-dd"));
   const [isGenerating, setIsGenerating] = useState(false);
   const [reservedSeq, setReservedSeq] = useState<number | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);

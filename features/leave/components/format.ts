@@ -6,6 +6,15 @@ export function formatDay(key: string) {
   return fromDateKey(key).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/** "Today", "Yesterday", "Tomorrow", "In 29 days", "3 days ago": makes a wrong month obvious. */
+export function relativeDay(key: string, today: string) {
+  const days = Math.round((fromDateKey(key).getTime() - fromDateKey(today).getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === -1) return "Yesterday";
+  if (days === 1) return "Tomorrow";
+  return days > 0 ? `In ${days} days` : `${-days} days ago`;
+}
+
 export function formatRange(start: string, end: string) {
   return start === end ? formatDay(start) : `${formatDay(start)} – ${formatDay(end)}`;
 }

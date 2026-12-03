@@ -2,6 +2,7 @@
 import { UserError } from "@/lib/errors";
 
 import { db } from "@/lib/db";
+import { COMPANY_TZ, todayKey } from "@/features/attendance/calendar";
 import { requireAuth } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
@@ -195,7 +196,7 @@ export async function createEmployeeAction(data: {
 
     // Optional employee code, from the join date, in the same step.
     if (data.codeType && !(data.codeType === "PANTHAR" ? employee.pantharCode : employee.kavachXCode)) {
-      employee = await assignEmployeeCode(employee.id, data.codeType, (data.joinDate ?? new Date().toISOString().slice(0, 10)));
+      employee = await assignEmployeeCode(employee.id, data.codeType, (data.joinDate ?? todayKey(COMPANY_TZ)));
     }
 
     audit({ actorId: currentEmployee.id, entity: "Employee", entityId: employee.id, action: "create", changes: { email: employee.email, role: employee.role, teamIds, codeType: data.codeType ?? null } });

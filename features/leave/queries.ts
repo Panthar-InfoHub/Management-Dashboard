@@ -288,6 +288,8 @@ export async function getInbox(viewer: AuthEmployee) {
     })),
     /** Minutes after "arrive by" that an approved late arrival still covers. */
     grace: office?.graceMinutes ?? 15,
+    /** Today in the office timezone, to show how far a request's day is from now. */
+    today,
     decided: decided.map((r) => ({ ...presentRequest(r as RequestRow, timeZone, today), employee: person(r.employee) })),
   };
 }

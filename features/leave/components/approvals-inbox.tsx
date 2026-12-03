@@ -8,7 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { RequestStatusBadge } from "@/features/leave/components/request-status-badge";
-import { fixTimes, formatDay, formatRange, requestSummary } from "@/features/leave/components/format";
+import { fixTimes, formatDay, formatRange, relativeDay, requestSummary } from "@/features/leave/components/format";
+import { fromDateKey } from "@/features/attendance/calendar";
 import { decideRequestAction, reviewAttendanceAction, undoDecisionAction } from "@/features/leave/actions";
 import { ATTENDANCE_STATUS_LABELS, FIX_OUTCOME_LABELS, LATE_ARRIVAL_OUTCOME_LABELS, formatDuration, type AttendanceStatusValue, type FixOutcome, type LateArrivalOutcome, to12h } from "@/features/attendance/rules";
 import type { getInbox } from "@/features/leave/queries";
@@ -176,6 +177,17 @@ function addMinutes(hhmm: string, minutes: number) {
 }
 
 /** Clocked in later than "arrive by" + grace: the approver should know before approving. */
+/** The request's day, plus how far it is from today. A day weeks away stands out in amber. */
+function DayWithDistance({ day, today }: { day: string; today: string }) {
+  const far = Math.abs(fromDateKey(day).getTime() - fromDateKey(today).getTime()) > 7 * 86_400_000;
+  return (
+    <p className="font-medium">
+      {formatDay(day)}{" "}
+      <span className={far ? "text-xs font-medium text-amber-700 dark:text-amber-400" : "text-xs font-normal text-muted-foreground"}>· {relativeDay(day, today)}</span>
+    </p>
+  );
+}
+
 function lateBeyondArriveBy(r: PendingRequest, grace: number) {
   return !!(r.arriveBy && r.recorded?.checkIn && r.recorded.checkIn > addMinutes(r.arriveBy, grace));
 }
@@ -366,7 +378,7 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
             <ul className="divide-y divide-border/60">
               {requests.map((r) => r.kind === "ATTENDANCE_FIX" ? (
                 <Row key={r.id} person={r.employee} kind={KIND_LABEL.ATTENDANCE_FIX} actions={<FixDecisionButtons r={r} />}>
-                  <p className="font-medium">{formatDay(r.startDate)}</p>
+                  <DayWithDistance day={r.startDate} today={inbox.today} />
                   <FixComparison r={r} />
                   {r.fixPlan && (r.fixPlan.arrivedLate || r.fixPlan.shortDay) && (
                     <p className="text-xs text-amber-700 dark:text-amber-400">{fixRuleText(r.fixPlan, r.fixCheckIn)} You choose when approving.</p>
@@ -375,7 +387,7 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
                 </Row>
               ) : r.kind === "LATE_ARRIVAL" ? (
                 <Row key={r.id} person={r.employee} kind={KIND_LABEL.LATE_ARRIVAL} actions={<LateArrivalButtons r={r} />}>
-                  <p className="font-medium">{formatDay(r.startDate)}</p>
+                  <DayWithDistance day={r.startDate} today={inbox.today} />
                   <p className="text-sm text-muted-foreground">
                     {r.arriveBy && <>Arriving by <span className="font-mono tabular-nums text-foreground">{to12h(r.arriveBy)}</span> · </>}
                     {r.recorded?.checkIn

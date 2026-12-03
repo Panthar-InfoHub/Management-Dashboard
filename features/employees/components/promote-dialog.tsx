@@ -1,4 +1,5 @@
 "use client";
+import { format } from "date-fns";
 import { DatePicker } from "@/components/ui/date-picker";
 
 import { useState, useTransition } from "react";
@@ -37,7 +38,7 @@ export function PromoteDialog({
     designation: "",
     teamIds: employee.teamIds,
     role: employee.role as AccessRole,
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: format(new Date(), "yyyy-MM-dd"),
     reason: "",
   });
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));

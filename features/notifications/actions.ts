@@ -24,7 +24,8 @@ export async function markNotificationAsReadAction(id: string) {
     data: { isRead: true }
   });
   
-  revalidatePath("/", "layout");
+  // Only the Notifications page renders read state on the server; the bell keeps its own.
+  revalidatePath("/notifications");
 }
 
 export async function markAllNotificationsAsReadAction() {
@@ -36,5 +37,6 @@ export async function markAllNotificationsAsReadAction() {
     data: { isRead: true }
   });
   
-  revalidatePath("/", "layout");
+  // Only the Notifications page renders read state on the server; the bell keeps its own.
+  revalidatePath("/notifications");
 }

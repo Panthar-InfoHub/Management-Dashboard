@@ -3,6 +3,7 @@ import { UserError } from "@/lib/errors";
 import { normaliseProjectKey, suggestProjectKey } from "@/features/tasks/keys";
 
 import { db } from "@/lib/db";
+import { endOfDayAt, startOfDayAt } from "@/features/attendance/calendar";
 import { requireAuth, getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
@@ -186,9 +187,9 @@ export async function updateProjectAction(projectId: string, data: {
     throw new UserError("You do not have permission for this action.");
   }
 
-  const dayStart = (v: string | null | undefined) => (v ? new Date(`${v}T00:00:00`) : null);
-  const startDate = data.startDate === undefined ? existing.startDate : dayStart(data.startDate);
-  const endDate = data.endDate === undefined ? existing.endDate : (data.endDate ? new Date(`${data.endDate}T23:59:59.999`) : null);
+  // Days in India's calendar, not the server's UTC.
+  const startDate = data.startDate === undefined ? existing.startDate : (data.startDate ? startOfDayAt(data.startDate) : null);
+  const endDate = data.endDate === undefined ? existing.endDate : (data.endDate ? endOfDayAt(data.endDate) : null);
   if (startDate && endDate && endDate < startDate) throw new UserError("The deadline is before the start date.");
 
   const key = data.key?.trim() || !existing.key ? await resolveProjectKey(data.key, data.name, projectId) : existing.key;
