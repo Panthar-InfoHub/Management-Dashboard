@@ -4,7 +4,7 @@ import type { getProjectsList } from "@/features/projects/queries";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LayoutGrid, List, Pencil, Plus, Search } from "lucide-react";
+import { ChartGantt, LayoutGrid, List, Pencil, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/components/ui/panel";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
+import { ProjectsTimeline } from "@/features/projects/components/projects-timeline";
 
 type Project = Awaited<ReturnType<typeof getProjectsList>>[number];
 
@@ -113,7 +114,7 @@ export function ProjectsClient({ initialProjects, canCreate, editableIds = [] }:
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["id"]>("OPEN");
   const [priority, setPriority] = useState("ALL");
-  const [view, setView] = useState<"cards" | "list">("cards");
+  const [view, setView] = useState<"cards" | "list" | "timeline">("cards");
 
   const countFor = (id: string) => initialProjects.filter((p) => (id === "ALL" ? true : id === "OPEN" ? ["ACTIVE", "PLANNING"].includes(p.status) : p.status === id)).length;
   const projects = useMemo(() => {
@@ -161,8 +162,8 @@ export function ProjectsClient({ initialProjects, canCreate, editableIds = [] }:
             </SelectContent>
           </Select>
           <div className="flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="View">
-            {([["cards", LayoutGrid], ["list", List]] as const).map(([v, Icon]) => (
-              <button key={v} role="radio" aria-checked={view === v} aria-label={v === "cards" ? "Cards" : "List"} onClick={() => setView(v)} className={cn("rounded-md p-1.5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", view === v ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}>
+            {([["cards", LayoutGrid, "Cards"], ["list", List, "List"], ["timeline", ChartGantt, "Timeline"]] as const).map(([v, Icon, label]) => (
+              <button key={v} role="radio" aria-checked={view === v} aria-label={label} title={label} onClick={() => setView(v)} className={cn("rounded-md p-1.5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", view === v ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}>
                 <Icon className="h-4 w-4" />
               </button>
             ))}
@@ -175,6 +176,8 @@ export function ProjectsClient({ initialProjects, canCreate, editableIds = [] }:
           <p className="text-sm font-medium">{initialProjects.length === 0 ? "No projects yet" : "No projects match"}</p>
           <p className="mt-1 text-sm text-muted-foreground">{initialProjects.length === 0 ? (canCreate ? "Create a project to start planning work." : "You'll see projects here once you're added to one.") : "Try another status or search."}</p>
         </div>
+      ) : view === "timeline" ? (
+        <ProjectsTimeline projects={projects} />
       ) : view === "cards" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {projects.map((p) => <ProjectCard key={p.id} p={p} editable={editable.has(p.id)} />)}

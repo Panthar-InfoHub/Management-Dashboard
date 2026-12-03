@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { updateProjectAction, manageProjectMembersAction, updateProjectStatusAction, updateProjectPriorityAction, deleteProjectAction } from "@/features/projects/actions";
 
 import { MemberPermissionsDialog } from "@/features/access/components/member-permissions-dialog";
+import { ProjectTaskTimeline } from "@/features/projects/components/project-task-timeline";
 
 const statusColors: Record<string, string> = { ACTIVE: "bg-blue-500/10 text-blue-600 border-blue-500/20", PLANNING: "bg-purple-500/10 text-purple-600 border-purple-500/20", PAUSED: "bg-orange-500/10 text-orange-600 border-orange-500/20", COMPLETED: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20", ARCHIVED: "bg-gray-500/10 text-gray-600 border-gray-500/20" };
 const priorityColors: Record<string, string> = { CRITICAL: "bg-red-500/10 text-red-600 border-red-500/20", HIGH: "bg-orange-500/10 text-orange-600 border-orange-500/20", MEDIUM: "bg-blue-500/10 text-blue-600 border-blue-500/20", LOW: "bg-gray-500/10 text-gray-600 border-gray-500/20" };
@@ -41,6 +42,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
   const totalTasks = project.tasks.length;
   
   const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({});
+  const [taskView, setTaskView] = useState<"list" | "timeline">("list");
 
   const toggleTask = (taskId: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -222,7 +224,8 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
           </div>
         </div>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        {/* The timeline gets the full width; the side panel moves below it. */}
+        <div className={cn("grid items-start gap-6", taskView === "list" && "lg:grid-cols-[minmax(0,1fr)_320px]")}>
           <div className="min-w-0 space-y-6">
             <section className="rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)] p-5">
               <h2 className="mb-2 text-sm font-semibold">About</h2>
@@ -232,9 +235,21 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
             <section className="rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]">
               <header className="flex items-center justify-between px-5 pt-4 pb-3">
                 <h2 className="text-sm font-semibold">Tasks <span className="font-normal text-muted-foreground">· {topLevelTasks.length}</span></h2>
-                <Link href={`/tasks?project=${project.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">Open board →</Link>
+                <div className="flex items-center gap-3">
+                  <div role="radiogroup" aria-label="Task view" className="flex rounded-lg border border-border p-0.5">
+                    {([["list", "List"], ["timeline", "Timeline"]] as const).map(([v, label]) => (
+                      <button key={v} type="button" role="radio" aria-checked={taskView === v} onClick={() => setTaskView(v)}
+                        className={cn("rounded-md px-2.5 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none", taskView === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <Link href={`/tasks?project=${project.id}`} className="hidden text-xs font-medium text-muted-foreground hover:text-foreground sm:inline">Open board →</Link>
+                </div>
               </header>
-              {project.tasks.length > 0 ? (
+              {taskView === "timeline" ? (
+                <div className="border-t border-border/60 p-4"><ProjectTaskTimeline project={project} /></div>
+              ) : project.tasks.length > 0 ? (
                 <ul className="max-h-[560px] divide-y divide-border/60 overflow-y-auto border-t border-border/60">
                   {topLevelTasks.map((task: ProjectTaskRow) => {
                     const children = tasksByParent[task.id] || [];
@@ -278,7 +293,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
             </section>
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-6">
+          <aside className={cn("space-y-4", taskView === "list" ? "lg:sticky lg:top-6" : "lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0")}>
             <section className="rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)] p-5">
               <h2 className="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Details</h2>
               <dl className="space-y-3 text-sm">
