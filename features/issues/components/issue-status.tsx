@@ -1,7 +1,7 @@
 "use client";
 
-// An issue's status as a dropdown. Moving to Closed or Won't Fix first asks
-// why, in a small dialog; everything else changes at once.
+// An issue's status as a dropdown, and the note dialog for finishing one.
+// Moving to Closed or Won't Fix first asks why; everything else changes at once.
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -44,11 +44,10 @@ export function IssueStatusSelect({ status, onChange, disabled, compact }: {
   compact?: boolean;
 }) {
   const [pending, setPending] = useState<IssueStatusValue | null>(null);
-  const [note, setNote] = useState("");
   const pick = (v: string) => {
     const next = v as IssueStatusValue;
     if (next === status) return;
-    if (isFinished(next)) { setPending(next); setNote(""); }
+    if (isFinished(next)) setPending(next);
     else onChange(next);
   };
   return (
@@ -67,23 +66,37 @@ export function IssueStatusSelect({ status, onChange, disabled, compact }: {
         </SelectContent>
       </Select>
 
-      <Dialog open={!!pending} onOpenChange={(o) => !o && setPending(null)}>
-        <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-          <DialogHeader>
-            <DialogTitle>{pending === "WONT_FIX" ? "Won't Fix This Issue" : "Close This Issue"}</DialogTitle>
-            <DialogDescription>{pending === "WONT_FIX" ? "Say why it won't be fixed." : "Say what was done, e.g. the fix and where it was tested."}</DialogDescription>
-          </DialogHeader>
-          <form id="resolution-form" onSubmit={(e) => { e.preventDefault(); if (pending && note.trim().length >= RESOLUTION_MIN) { onChange(pending, note.trim()); setPending(null); } }}>
-            <Textarea autoFocus rows={3} aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={pending === "WONT_FIX" ? "e.g. Works as designed; the old flow is going away." : "e.g. Fixed the null check in login; tested on Android and iOS."} />
-          </form>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setPending(null)}>Cancel</Button>
-            <Button type="submit" form="resolution-form" disabledReason={note.trim().length < RESOLUTION_MIN && `Write at least ${RESOLUTION_MIN} characters.`}>
-              {pending === "WONT_FIX" ? "Mark Won't Fix" : "Close Issue"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ResolutionDialog status={pending} onCancel={() => setPending(null)} onConfirm={(note) => { if (pending) onChange(pending, note); setPending(null); }} />
     </>
+  );
+}
+
+/** "Why is it closed / won't be fixed?" Open while `status` is set; the note is required. */
+export function ResolutionDialog({ status, onCancel, onConfirm }: {
+  status: IssueStatusValue | null;
+  onCancel: () => void;
+  onConfirm: (note: string) => void;
+}) {
+  const [note, setNote] = useState("");
+  const ok = note.trim().length >= RESOLUTION_MIN;
+  const close = () => { setNote(""); onCancel(); };
+  return (
+    <Dialog open={!!status} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+        <DialogHeader>
+          <DialogTitle>{status === "WONT_FIX" ? "Won't Fix This Issue" : "Close This Issue"}</DialogTitle>
+          <DialogDescription>{status === "WONT_FIX" ? "Say why it won't be fixed." : "Say what was done, e.g. the fix and where it was tested."}</DialogDescription>
+        </DialogHeader>
+        <form id="resolution-form" onSubmit={(e) => { e.preventDefault(); if (ok) { onConfirm(note.trim()); setNote(""); } }}>
+          <Textarea autoFocus rows={3} aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={status === "WONT_FIX" ? "e.g. Works as designed; the old flow is going away." : "e.g. Fixed the null check in login; tested on Android and iOS."} />
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={close}>Cancel</Button>
+          <Button type="submit" form="resolution-form" disabledReason={!ok && `Write at least ${RESOLUTION_MIN} characters.`}>
+            {status === "WONT_FIX" ? "Mark Won't Fix" : "Close Issue"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

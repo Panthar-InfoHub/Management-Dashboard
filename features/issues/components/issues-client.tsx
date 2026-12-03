@@ -19,7 +19,7 @@ import {
   type IssueSeverityValue, type IssueStatusValue, type TrackerAccessValue,
 } from "@/features/issues/rules";
 import type { TrackerPage, IssueRow } from "@/features/issues/queries";
-import { IssueStatusSelect, SeverityTag } from "@/features/issues/components/issue-status";
+import { IssueStatusSelect, ResolutionDialog, SeverityTag } from "@/features/issues/components/issue-status";
 import { IssueSheet, ReportIssueDialog } from "@/features/issues/components/issue-forms";
 import { TrackerDialog, type TrackerFormData } from "@/features/issues/components/tracker-dialog";
 import { errorMessage } from "@/lib/errors";
@@ -58,6 +58,11 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
   const [reportOpen, setReportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Board drag and drop: the card being dragged, the column it's over, and a
+  // drop onto Closed waiting for its note.
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [overColumn, setOverColumn] = useState<string | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<{ id: string; status: IssueStatusValue } | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -82,6 +87,17 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
         toast.error(errorMessage(err, "Status not changed. Try again."));
       }
     });
+  };
+
+  const dropOn = (e: React.DragEvent, status: IssueStatusValue) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData("text/plain") || draggedId;
+    setDraggedId(null);
+    setOverColumn(null);
+    const issue = issues.find((i) => i.id === id);
+    if (!issue || issue.status === status) return;
+    if (isFinished(status)) setPendingDrop({ id: issue.id, status });
+    else changeStatus(issue.id, status);
   };
 
   const accessText = tracker.access === "TEAM" && tracker.team ? `Team ${tracker.team.name}` : ACCESS_LABELS[tracker.access as TrackerAccessValue];
@@ -166,11 +182,20 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
           </ul>
         )
       ) : (
+        <div className="space-y-2">
+        <p className="hidden text-xs text-muted-foreground md:block">Drag a card to another column to change its status. Closed asks for a short note.</p>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {BOARD_STATUSES.map((status) => {
             const column = filtered.filter((i) => i.status === status);
             return (
-              <section key={status} className="flex min-w-0 flex-col rounded-xl border border-border/70 bg-muted/20">
+              <section
+                key={status}
+                aria-label={`${ISSUE_STATUS_LABELS[status]}: drop an issue here to move it`}
+                onDragOver={(e) => { if (!draggedId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overColumn !== status) setOverColumn(status); }}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverColumn((c) => (c === status ? null : c)); }}
+                onDrop={(e) => dropOn(e, status)}
+                className={cn("flex min-w-0 flex-col rounded-xl border border-border/70 bg-muted/20 transition-colors", overColumn === status && "border-foreground/40 bg-muted/60")}
+              >
                 <h2 className="flex items-center justify-between px-3 py-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {ISSUE_STATUS_LABELS[status]} <span className="tabular-nums">{column.length}</span>
                 </h2>
@@ -178,7 +203,10 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
                   {column.length === 0 && <p className="px-1 py-4 text-center text-xs text-muted-foreground">None</p>}
                   {column.map((i) => (
                     <div key={i.id} role="button" tabIndex={0} onClick={() => setOpenId(i.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(i.id); }}
-                      className="cursor-pointer space-y-2 rounded-lg border border-border/70 bg-card p-3 shadow-[0_2px_2px_rgba(0,0,0,0.04)] hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.setData("text/plain", i.id); e.dataTransfer.effectAllowed = "move"; setDraggedId(i.id); }}
+                      onDragEnd={() => { setDraggedId(null); setOverColumn(null); }}
+                      className={cn("cursor-grab space-y-2 rounded-lg border border-border/70 bg-card p-3 shadow-[0_2px_2px_rgba(0,0,0,0.04)] hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none active:cursor-grabbing", draggedId === i.id && "opacity-40")}>
                       <p className="line-clamp-3 text-sm [overflow-wrap:anywhere]"><span className="mr-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">{issueKey(tracker.key, i.number)}</span>{i.title}</p>
                       <div className="flex items-center justify-between gap-2">
                         <SeverityTag severity={i.severity} />
@@ -195,11 +223,17 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
             );
           })}
         </div>
+        </div>
       )}
       {view === "board" && issues.some((i) => i.status === "WONT_FIX") && (
         <p className="text-xs text-muted-foreground">Won&apos;t Fix issues stay off the board. Switch to List and Show Closed to see them.</p>
       )}
 
+      <ResolutionDialog
+        status={pendingDrop?.status ?? null}
+        onCancel={() => setPendingDrop(null)}
+        onConfirm={(note) => { if (pendingDrop) changeStatus(pendingDrop.id, pendingDrop.status, note); setPendingDrop(null); }}
+      />
       <ReportIssueDialog trackerId={tracker.id} people={people} open={reportOpen} onOpenChange={setReportOpen} />
       {openIssue && (
         <IssueSheet
