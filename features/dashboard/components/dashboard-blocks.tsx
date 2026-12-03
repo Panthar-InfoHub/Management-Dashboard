@@ -119,49 +119,38 @@ export function AttentionList({ tasks, href = "/tasks?view=list&due=OVERDUE,WEEK
   );
 }
 
-type HealthRow = {
-  id: string; name: string; key: string | null; progress: number; total: number; done: number; overdue: number; endDate: Date | null;
-  health: { state: "late" | "behind" | "soon" | "ok" | "empty" | "done"; label: string; reason: string };
-  lead: { id: string; firstName: string; lastName: string; avatarUrl: string | null };
-};
-// Colour only where it means something: red late, amber needs a look, green finished.
-const HEALTH_CLS: Record<HealthRow["health"]["state"], string> = {
-  late: "text-red-700 bg-red-500/10 dark:text-red-400",
-  behind: "text-amber-800 bg-amber-500/10 dark:text-amber-400",
-  soon: "text-amber-800 bg-amber-500/10 dark:text-amber-400",
-  ok: "text-muted-foreground bg-muted",
-  empty: "text-muted-foreground bg-muted",
-  done: "text-emerald-800 bg-emerald-500/10 dark:text-emerald-400",
+type DoneTask = {
+  id: string; title: string; number: number | null; projectId: string | null; completedAt: Date | null;
+  project: { name: string; key: string | null } | null;
+  owner: { id: string; firstName: string; lastName: string; avatarUrl: string | null } | null;
 };
 
-export function ProjectHealthList({ projects }: { projects: HealthRow[] }) {
-  if (projects.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">No active projects.</p>;
-  // Already sorted most urgent first, so the cut keeps what matters.
+/** What got finished lately, newest first: the counterpart of Needs Attention. */
+export function RecentlyDoneList({ tasks }: { tasks: DoneTask[] }) {
+  if (tasks.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">Nothing finished in the last 7 days.</p>;
   const PHONE = 5, WIDE = 8;
   return (
     <>
-    <ul className="-mx-5 divide-y divide-border/60">
-      {projects.map((p, i) => (
-        <li key={p.id} className={capped(i, PHONE, WIDE)}>
-          <Link href={`/projects/${p.id}`} className="block px-5 py-3 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none">
-            <div className="flex items-center gap-3">
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
-              <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", HEALTH_CLS[p.health.state])}>{p.health.label}</span>
-            </div>
-            <div className="mt-2 flex items-center gap-3">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-foreground/75" style={{ width: `${p.progress}%` }} />
-              </div>
-              <span className="w-10 text-right text-xs font-medium tabular-nums">{p.progress}%</span>
-            </div>
-            <p className="mt-1.5 truncate text-xs text-muted-foreground">
-              {p.health.reason} · {p.done}/{p.total} done<span className="max-sm:hidden"> · {p.lead.firstName} {p.lead.lastName}</span>
-            </p>
-          </Link>
-        </li>
-      ))}
-    </ul>
-    <MoreLink href="/projects" total={projects.length} phone={PHONE} wide={WIDE} noun="projects" />
+      <ul className="-mx-5 divide-y divide-border/60">
+        {tasks.map((t, i) => (
+          <li key={t.id} className={capped(i, PHONE, WIDE)}>
+            <Link href={`/tasks/${t.id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{t.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  <span className="font-mono">{taskKey(t)}</span> · {t.project?.name ?? "General"}
+                  {t.owner && <span className="sm:hidden"> · {t.owner.firstName}</span>}
+                </span>
+              </span>
+              {t.owner && <UserAvatar className="h-6 w-6 shrink-0" user={t.owner} textClassName="text-[9px]" />}
+              <span className="w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                {t.completedAt ? new Date(t.completedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : ""}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <MoreLink href="/tasks" total={tasks.length} phone={PHONE} wide={WIDE} noun="tasks" />
     </>
   );
 }

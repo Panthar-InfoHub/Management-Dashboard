@@ -8,10 +8,10 @@ import { tracksAttendance } from "@/features/access/roles";
 import { getMyToday, getTodayBoard } from "@/features/attendance/queries";
 import { minutesOfDay } from "@/features/attendance/calendar";
 import { getAnnouncements } from "@/features/announcements/queries";
-import { getProjectsList } from "@/features/projects/queries";
+import { getTimelineProjects } from "@/features/projects/queries";
 import { ProjectsTimeline } from "@/features/projects/components/projects-timeline";
 import {
-  getAttentionTasks, getKpis, getPendingApprovals, getProjectHealth, getStageBreakdown, getThroughput, getWorkload, isOrgView,
+  getAttentionTasks, getKpis, getPendingApprovals, getRecentlyDone, getStageBreakdown, getThroughput, getWorkload, isOrgView,
 } from "@/features/dashboard/queries";
 import { Button } from "@/components/ui/button";
 import { Panel, PageHeader } from "@/components/ui/panel";
@@ -20,7 +20,7 @@ import { BlockBoundary } from "@/components/ui/block-boundary";
 import { ClockCard } from "@/features/attendance/components/clock-card";
 import { AnnouncementCard } from "@/features/announcements/components/announcement-card";
 import { KpiStrip } from "@/features/dashboard/components/kpi-strip";
-import { AttentionList, ProjectHealthList, StageBreakdown, StatList, WorkloadBars } from "@/features/dashboard/components/dashboard-blocks";
+import { AttentionList, RecentlyDoneList, StageBreakdown, StatList, WorkloadBars } from "@/features/dashboard/components/dashboard-blocks";
 
 // recharts is only needed for the throughput chart; keep it in its own chunk.
 const ThroughputPanel = dynamic(() => import("@/features/dashboard/components/throughput-chart").then((m) => m.ThroughputPanel), {
@@ -93,21 +93,21 @@ async function Attention({ employee }: { employee: AuthEmployee }) {
   );
 }
 
-async function Health({ employee }: { employee: AuthEmployee }) {
-  const projects = await getProjectHealth(employee);
+async function RecentlyDone({ employee }: { employee: AuthEmployee }) {
+  const tasks = await getRecentlyDone(employee);
   return (
-    <Panel title="Project Health" description="Most urgent first" action={{ href: "/projects", label: "Projects" }}>
-      <ProjectHealthList projects={projects} />
+    <Panel title="Recently Done" description="Finished in the last 7 days" action={{ href: "/tasks", label: "Board" }}>
+      <RecentlyDoneList tasks={tasks} />
     </Panel>
   );
 }
 
 /** Projects still in flight, start to deadline. Same scope as the Projects page: admins see all, others their own. */
 async function Timeline() {
-  const projects = (await getProjectsList()).filter((p) => !["COMPLETED", "ARCHIVED"].includes(p.status));
+  const projects = await getTimelineProjects();
   if (projects.length === 0) return null;
   return (
-    <Panel title="Projects Timeline" description="In flight, from start to deadline" action={{ href: "/projects", label: "Projects" }}>
+    <Panel title="Projects Timeline" description="In flight, from start to deadline · progress and overdue tasks on each" action={{ href: "/projects", label: "Projects" }}>
       <ProjectsTimeline projects={projects} />
     </Panel>
   );
@@ -187,17 +187,19 @@ async function Dashboard() {
       <BlockBoundary label="Attendance"><Suspense fallback={<Skeleton className="h-[84px] w-full rounded-xl" />}><Clock employee={employee} /></Suspense></BlockBoundary>
       <BlockBoundary label="Summary"><Suspense fallback={<KpiSkeleton />}><Kpis employee={employee} /></Suspense></BlockBoundary>
 
+      {/* Each block loads on its own and streams in; a slow one never holds up the rest. */}
+      <BlockBoundary label="Projects Timeline"><Suspense fallback={<PanelSkeleton rows={6} />}><Timeline /></Suspense></BlockBoundary>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <BlockBoundary label="Needs Attention"><Suspense fallback={<PanelSkeleton rows={6} />}><Attention employee={employee} /></Suspense></BlockBoundary>
+        <BlockBoundary label="Recently Done"><Suspense fallback={<PanelSkeleton rows={6} />}><RecentlyDone employee={employee} /></Suspense></BlockBoundary>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-3">
         <BlockBoundary label="Throughput" className="lg:col-span-2"><Suspense fallback={<Skeleton className="h-[392px] w-full rounded-xl lg:col-span-2" />}><Throughput employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Open work"><Suspense fallback={<PanelSkeleton rows={4} />}><Stages employee={employee} /></Suspense></BlockBoundary>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <BlockBoundary label="Needs Attention"><Suspense fallback={<PanelSkeleton rows={6} />}><Attention employee={employee} /></Suspense></BlockBoundary>
-        <BlockBoundary label="Project Health"><Suspense fallback={<PanelSkeleton rows={6} />}><Health employee={employee} /></Suspense></BlockBoundary>
-      </div>
-
-      <BlockBoundary label="Projects Timeline"><Suspense fallback={<PanelSkeleton rows={6} />}><Timeline /></Suspense></BlockBoundary>
 
       {org && (
         <div className="grid gap-4 lg:grid-cols-2">

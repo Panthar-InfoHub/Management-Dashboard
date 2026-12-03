@@ -151,57 +151,23 @@ export async function getAttentionTasks(employee: AuthEmployee) {
   return tasks.map((t) => ({ ...t, overdue: !!t.dueDate && todayKey(TZ, t.dueDate) < today }));
 }
 
-export type Health = { state: "late" | "behind" | "soon" | "ok" | "empty" | "done"; label: string; reason: string };
-const HEALTH_ORDER: Health["state"][] = ["late", "behind", "soon", "ok", "empty", "done"];
-
-/** Active projects with progress, overdue counts and a plain-words health: two queries in all. */
-export async function getProjectHealth(employee: AuthEmployee) {
+/** Tasks finished in the last 7 days, newest first (yours, or everyone's in the org view). */
+export async function getRecentlyDone(employee: AuthEmployee) {
   const org = await isOrgView(employee);
-  const projects = await db.project.findMany({
+  return db.task.findMany({
     where: {
-      status: { in: ["ACTIVE", "PLANNING"] },
-      ...(org ? {} : { OR: [{ leadId: employee.id }, { members: { some: { employeeId: employee.id } } }] }),
+      status: "DONE",
+      completedAt: { gte: new Date(Date.now() - 7 * 86400000) },
+      ...(org ? {} : { assignees: { some: { id: employee.id } } }),
     },
-    select: { id: true, name: true, key: true, status: true, priority: true, endDate: true, lead: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } } },
-    orderBy: [{ updatedAt: "desc" }],
-    take: 30,
+    select: {
+      id: true, title: true, number: true, projectId: true, completedAt: true,
+      project: { select: { name: true, key: true } },
+      owner: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
+    },
+    orderBy: { completedAt: "desc" },
+    take: 8,
   });
-  if (projects.length === 0) return [];
-
-  const now = new Date();
-  const ids = projects.map((p) => p.id);
-  const counts = await db.$queryRaw<{ projectId: string; total: number; done: number; overdue: number }[]>`
-    SELECT t."projectId",
-      COUNT(*) FILTER (WHERE t.status <> 'CANCELLED')::int AS total,
-      COUNT(*) FILTER (WHERE t.status = 'DONE')::int AS done,
-      COUNT(*) FILTER (WHERE t.status::text IN ('TODO','IN_PROGRESS','REVIEW','TESTING') AND t."dueDate" IS NOT NULL AND ${dueEnd} < ${now})::int AS overdue
-    FROM "Task" t WHERE t."projectId" IN (${Prisma.join(ids)}) GROUP BY t."projectId"
-  `;
-  const byId = new Map(counts.map((c) => [c.projectId, c]));
-  const today = todayKey(TZ);
-
-  return projects
-    .map((p) => {
-      const c = byId.get(p.id);
-      const total = Number(c?.total ?? 0);
-      const done = Number(c?.done ?? 0);
-      const overdue = Number(c?.overdue ?? 0);
-      const open = total - done;
-      const pastDeadline = !!p.endDate && todayKey(TZ, p.endDate) < today;
-      const daysLeft = p.endDate ? Math.round((new Date(todayKey(TZ, p.endDate)).getTime() - new Date(today).getTime()) / 86400000) : null;
-      const progress = total ? Math.round((done / total) * 100) : 0;
-      // Only open work makes a project late: a finished project past its date is fine.
-      const health: Health =
-        total === 0 ? { state: "empty", label: "No Tasks Yet", reason: "Add tasks to track progress" }
-        : open === 0 ? { state: "done", label: "All Done", reason: `${done} tasks finished` }
-        : pastDeadline ? { state: "late", label: "Past Deadline", reason: `${open} open after ${Math.abs(daysLeft ?? 0)}d past the deadline` }
-        : overdue > 0 ? { state: "behind", label: "Overdue Work", reason: `${overdue} task${overdue === 1 ? "" : "s"} past due` }
-        : daysLeft !== null && daysLeft <= 7 && progress < 70 ? { state: "soon", label: "Deadline Soon", reason: `${daysLeft}d left, ${progress}% done` }
-        : { state: "ok", label: "On Track", reason: daysLeft !== null ? `${daysLeft}d left` : "No deadline" };
-      return { ...p, total, done, open, overdue, progress, pastDeadline, health };
-    })
-    .sort((a, b) => HEALTH_ORDER.indexOf(a.health.state) - HEALTH_ORDER.indexOf(b.health.state) || b.overdue - a.overdue)
-    .slice(0, 6);
 }
 
 /** Requests waiting for you to decide (null when you can't approve anyone). */

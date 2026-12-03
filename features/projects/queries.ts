@@ -5,20 +5,9 @@ import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 
 export async function getProjectsList() {
-  const employee = await getCurrentEmployee();
-
-  const canViewAll = await checkPermission("project:update");
-  
-  // Fetch all projects where the employee is explicitly a member or the project lead (Admins/Managers see all)
-  const whereClause = canViewAll ? {} : {
-    OR: [
-      { members: { some: { employeeId: employee.id } } },
-      { leadId: employee.id }
-    ]
-  };
-
+  // Admins and managers see all projects; others the ones they lead or are on.
   const projects = await db.project.findMany({
-    where: whereClause,
+    where: await visibleProjectsWhere(),
     include: {
       team: { select: { id: true, name: true } },
       lead: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
@@ -29,7 +18,18 @@ export async function getProjectsList() {
     orderBy: { updatedAt: "desc" }
   });
 
-  // Task counts for every project in one grouped query (not every task row).
+  return withTaskCounts(projects);
+}
+
+/** Projects the signed-in person can see: all with project:update, else the ones they lead or are on. */
+async function visibleProjectsWhere() {
+  const employee = await getCurrentEmployee();
+  if (await checkPermission("project:update")) return {};
+  return { OR: [{ members: { some: { employeeId: employee.id } } }, { leadId: employee.id }] };
+}
+
+/** Adds task counts and progress: one grouped query for all the projects, not one per project. */
+async function withTaskCounts<P extends { id: string }>(projects: P[]) {
   const now = new Date();
   const ids = projects.map((p) => p.id);
   const counts = ids.length
@@ -56,6 +56,22 @@ export async function getProjectsList() {
       computedProgress: computeProgress(completedTasks, totalTasks),
     };
   });
+}
+
+/**
+ * Projects still in flight, with only what a timeline draws (no member lists):
+ * the dashboard's timeline. Same visibility as the Projects page.
+ */
+export async function getTimelineProjects() {
+  const projects = await db.project.findMany({
+    where: { status: { in: ["ACTIVE", "PLANNING", "PAUSED"] }, ...(await visibleProjectsWhere()) },
+    select: {
+      id: true, name: true, key: true, status: true, startDate: true, endDate: true, createdAt: true,
+      team: { select: { id: true, name: true } },
+      lead: { select: { firstName: true, lastName: true } },
+    },
+  });
+  return withTaskCounts(projects);
 }
 
 export async function getProjectById(projectId: string) {

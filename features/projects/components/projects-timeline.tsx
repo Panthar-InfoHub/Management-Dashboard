@@ -3,10 +3,17 @@
 // Every project on one timeline, grouped by team: start to deadline, with how
 // much is done. "Behind" means less done than the time already used.
 
-import type { getProjectsList } from "@/features/projects/queries";
+
 import { Timeline, dayKey, type TimelineGroup, type TimelineRow, type TimelineTone } from "@/features/projects/components/timeline";
 
-type Project = Awaited<ReturnType<typeof getProjectsList>>[number];
+/** What a project row needs: the Projects page list and the dashboard query both fit. */
+type Project = {
+  id: string; name: string; key: string | null; status: string;
+  startDate: Date | string | null; endDate: Date | string | null; createdAt: Date | string;
+  team: { id: string; name: string } | null;
+  lead: { firstName: string; lastName: string } | null;
+  computedProgress: number; totalTasks: number; openTasks: number; overdueTasks: number;
+};
 
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "Active", PLANNING: "Planning", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived" };
 /** How far progress may trail the time used before a project counts as behind. */
@@ -35,7 +42,8 @@ export function ProjectsTimeline({ projects }: { projects: Project[] }) {
       start,
       end,
       tone,
-      statusLabel: late ? `Past deadline · ${status}` : behind ? `Behind · ${status}` : status,
+      // Overdue tasks are the most useful thing to see at a glance, so they go in the label.
+      statusLabel: [late ? "Past deadline" : behind ? "Behind" : null, status, !finished && p.overdueTasks ? `${p.overdueTasks} overdue` : null].filter(Boolean).join(" · "),
       who: p.lead ? `${p.lead.firstName} ${p.lead.lastName}`.trim() : null,
       progress: p.computedProgress,
     };
