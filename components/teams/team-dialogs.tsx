@@ -113,7 +113,7 @@ export function EditTeamDialog({ team, people, open, onOpenChange }: { team: Tea
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>Cancel</Button>
-            <Button type="submit" disabled={isPending || !dirty || !data.name.trim() || !data.leadId}>{isPending ? "Saving…" : "Save Changes"}</Button>
+            <Button type="submit" disabled={isPending} disabledReason={!data.name.trim() ? "Give the team a name." : !data.leadId ? "Choose a lead." : !dirty && "Nothing has changed yet."}>{isPending ? "Saving…" : "Save Changes"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -247,7 +247,7 @@ export function MembersDialog({
           </p>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>Cancel</Button>
-            <Button onClick={save} disabled={isPending || !dirty}>{isPending ? "Saving…" : "Save Members"}</Button>
+            <Button onClick={save} disabled={isPending} disabledReason={!dirty && "Nothing has changed yet."}>{isPending ? "Saving…" : "Save Members"}</Button>
           </div>
         </DialogFooter>
       </DialogContent>

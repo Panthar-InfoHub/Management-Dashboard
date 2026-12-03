@@ -29,7 +29,7 @@ function AdjustButton({ employeeId, employeeName, year, balance }: { employeeId:
       title={`Adjust ${employeeName}'s ${balance.name}`}
       description={`Now ${balance.available} available in ${year}. Use a negative number to remove days.`}
       confirmLabel="Save Adjustment"
-      disabled={!valid || belowZero || note.trim().length < 3}
+      disabledReason={!valid ? "Enter a number of days, like 2 or -0.5." : belowZero ? "That would take the balance below zero." : note.trim().length < 3 && "Add a note (at least 3 characters)."}
       pendingLabel="Saving…"
       onConfirm={async () => {
         await adjustBalanceAction({ employeeId, leaveTypeId: balance.leaveTypeId, year, delta: n, note });

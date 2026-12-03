@@ -23,6 +23,7 @@ export function ConfirmAction({
   pendingLabel,
   destructive = false,
   disabled = false,
+  disabledReason,
   onConfirm,
   children,
 }: {
@@ -34,6 +35,8 @@ export function ConfirmAction({
   destructive?: boolean;
   /** Keep the confirm button off, e.g. while the fields are invalid. */
   disabled?: boolean;
+  /** Why the confirm button can't be used yet; shown on hover and click. */
+  disabledReason?: string | false | null;
   /** Return a success message to toast, or nothing. Throw to show an error. */
   onConfirm: () => Promise<string | void>;
   /** Extra fields shown in the dialog (e.g. a note). */
@@ -65,7 +68,7 @@ export function ConfirmAction({
         {children}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-          <Button variant={destructive ? "destructive" : "default"} onClick={run} disabled={isPending || disabled} aria-busy={isPending}>
+          <Button variant={destructive ? "destructive" : "default"} onClick={run} disabled={isPending || disabled} disabledReason={disabledReason} aria-busy={isPending}>
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
             {isPending ? pendingLabel : confirmLabel}
           </Button>

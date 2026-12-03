@@ -106,23 +106,6 @@ export async function deleteAccessPresetAction(presetId: string) {
 
 // ─── One person's access ───
 
-/** Presets and company-wide grants for one person. Admins, or the person themselves. */
-export async function getEmployeeAccessAction(employeeId: string) {
-  const actor = await getCurrentEmployee();
-  if (!canManageAccess(actor.role) && actor.id !== employeeId) {
-    throw new UserError("You do not have permission to view this information.");
-  }
-
-  const [presets, grants] = await Promise.all([
-    db.employeeAccessPreset.findMany({ where: { employeeId }, select: { presetId: true } }),
-    db.employeePermission.findMany({
-      where: { employeeId, projectId: null },
-      select: { permission: true, expiresAt: true },
-    }),
-  ]);
-  return { presetIds: presets.map((p) => p.presetId), permissions: grants.map((g) => ({ permission: g.permission, expiresAt: g.expiresAt })) };
-}
-
 export async function setEmployeePresetsAction(employeeId: string, presetIds: string[]) {
   const actor = await requireAccessManager();
   await assertCanChangeAccessOf(actor.role, actor.id, employeeId);

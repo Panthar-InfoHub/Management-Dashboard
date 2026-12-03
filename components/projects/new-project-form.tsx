@@ -118,7 +118,7 @@ export function NewProjectForm({
         </div>
         <div className="flex gap-2">
           <Button asChild variant="outline" disabled={isPending}><Link href="/projects">Cancel</Link></Button>
-          <Button type="submit" disabled={isPending || !ready} title="⌘/Ctrl + Enter">{isPending ? "Creating…" : "Create Project"}</Button>
+          <Button type="submit" disabled={isPending} disabledReason={!form.name.trim() ? "Give the project a name." : !form.leadId ? "Choose a lead." : !form.teamId ? "Choose a team." : keyInvalid && "Fix the project key: 2–6 letters or digits, starting with a letter."} title="⌘/Ctrl + Enter">{isPending ? "Creating…" : "Create Project"}</Button>
         </div>
       </div>
 

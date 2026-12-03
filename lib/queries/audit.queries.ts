@@ -1,5 +1,6 @@
 // Audit log reads (Admins and Super Admins).
 import { db } from "@/lib/db";
+import { describeAuditRows } from "@/lib/queries/audit-describe";
 
 export const AUDIT_PAGE_SIZE = 50;
 
@@ -50,14 +51,16 @@ export async function getAuditPage(filters: AuditFilters) {
 
   const hasMore = rows.length > AUDIT_PAGE_SIZE;
   const page = rows.slice(0, AUDIT_PAGE_SIZE);
+  const described = await describeAuditRows(page);
   return {
-    rows: page.map((r) => ({
+    rows: page.map((r, i) => ({
       id: r.id,
       at: r.createdAt.toISOString(),
       entity: r.entity,
       entityId: r.entityId,
       action: r.action,
-      changes: r.changes,
+      summary: described[i].summary,
+      details: described[i].details,
       href: auditHref(r.entity, r.entityId),
       actor: r.actor ? { id: r.actor.id, name: `${r.actor.firstName} ${r.actor.lastName}`, avatarUrl: r.actor.avatarUrl } : null,
     })),

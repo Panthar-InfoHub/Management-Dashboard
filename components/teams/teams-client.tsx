@@ -64,7 +64,7 @@ function NewTeamDialog({ employees }: { employees: Person[] }) {
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>Cancel</Button>
-            <Button type="submit" disabled={isPending || !form.name.trim() || !form.leadId}>{isPending ? "Creating…" : "Create Team"}</Button>
+            <Button type="submit" disabled={isPending} disabledReason={!form.name.trim() ? "Give the team a name." : !form.leadId && "Choose a lead."}>{isPending ? "Creating…" : "Create Team"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

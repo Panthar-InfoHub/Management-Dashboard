@@ -76,7 +76,7 @@ export function AnnouncementDialog({ teams, existing, trigger }: { teams: { id: 
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>Cancel</Button>
-          <Button onClick={submit} disabled={isPending || !form.title.trim() || !form.body.trim()}>
+          <Button onClick={submit} disabled={isPending} disabledReason={!form.title.trim() ? "Add a title first." : !form.body.trim() && "Write the message first."}>
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
             {isPending ? (existing ? "Saving…" : "Posting…") : existing ? "Save Announcement" : "Post Announcement"}
           </Button>

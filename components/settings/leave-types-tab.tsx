@@ -70,7 +70,7 @@ function Row({ type, onSaved }: { type: LeaveTypeRow | null; onSaved?: () => voi
       <td className="py-2 pr-3"><Switch aria-label="Paid" checked={draft.isPaid} onCheckedChange={(v) => setDraft({ ...draft, isPaid: v })} disabled={isPending} /></td>
       <td className="py-2 pr-3"><Switch aria-label="Active" checked={draft.isActive} onCheckedChange={(v) => setDraft({ ...draft, isActive: v })} disabled={isPending} /></td>
       <td className="py-2 text-right">
-        <Button size="sm" variant={type ? "outline" : "default"} onClick={save} disabled={isPending || !dirty || !draft.name.trim()}>
+        <Button size="sm" variant={type ? "outline" : "default"} onClick={save} disabled={isPending} disabledReason={!draft.name.trim() ? "Give the leave type a name." : !dirty && "Nothing has changed yet."}>
           {isPending ? "Saving…" : type ? "Save" : "Add Leave Type"}
         </Button>
       </td>

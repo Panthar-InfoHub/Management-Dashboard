@@ -148,7 +148,7 @@ function ManageDialog({
               </div>
               <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-1.5" disabled={isPending || available.length === 0}>
+                  <Button variant="outline" size="sm" className="gap-1.5" disabled={isPending} disabledReason={available.length === 0 && "They already have every preset."}>
                     <Plus className="h-3.5 w-3.5" /> Add Preset
                   </Button>
                 </PopoverTrigger>
@@ -242,7 +242,7 @@ function ManageDialog({
 
         <DialogFooter className="m-0 rounded-b-xl border-t border-border/60 px-6 py-3">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>Cancel</Button>
-          <Button onClick={save} disabled={!dirty || isPending}>{isPending ? "Saving…" : "Save Permissions"}</Button>
+          <Button onClick={save} disabled={isPending} disabledReason={!dirty && "Nothing has changed yet."}>{isPending ? "Saving…" : "Save Permissions"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -167,7 +167,7 @@ export function ImportHolidaysDialog({ currentYear }: { currentYear: number }) {
             <p className="text-xs text-muted-foreground tabular-nums">{chosen.size} selected</p>
             <div className="flex gap-2">
               <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-              <Button type="button" onClick={save} disabled={saving || loading || chosen.size === 0}>{saving ? "Adding…" : `Add ${chosen.size} Holiday${chosen.size === 1 ? "" : "s"}`}</Button>
+              <Button type="button" onClick={save} disabled={saving || loading} disabledReason={chosen.size === 0 && "Pick at least one holiday."}>{saving ? "Adding…" : `Add ${chosen.size} Holiday${chosen.size === 1 ? "" : "s"}`}</Button>
             </div>
           </DialogFooter>
         </DialogContent>

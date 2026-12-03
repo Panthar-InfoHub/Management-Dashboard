@@ -26,20 +26,25 @@ export default function AuditPage({ searchParams }: { searchParams: Promise<Audi
   );
 }
 
-/** "status: TODO → DONE", "permissions: 3 items", … one line per field. */
-function describe(changes: unknown): string[] {
-  if (changes == null || typeof changes !== "object") return changes == null ? [] : [String(changes)];
-  const short = (v: unknown) => {
-    if (v == null) return "—";
-    if (Array.isArray(v)) return v.length > 3 ? `${v.length} items` : v.map((x) => (typeof x === "object" ? "…" : String(x))).join(", ") || "none";
-    if (typeof v === "object") return "…";
-    const s = String(v);
-    return s.length > 60 ? `${s.slice(0, 57)}…` : s;
-  };
-  return Object.entries(changes as Record<string, unknown>).map(([k, v]) =>
-    Array.isArray(v) && v.length === 2 && !Array.isArray(v[0]) ? `${k}: ${short(v[0])} → ${short(v[1])}` : `${k}: ${short(v)}`
-  );
-}
+/** Filter labels for the areas an entry can be about. */
+const AREA_LABELS: Record<string, string> = {
+  Request: "Leave & Requests", Attendance: "Attendance", Task: "Tasks", Comment: "Comments", Project: "Projects", Team: "Teams",
+  Employee: "People", EmployeePermission: "Access", AccessPreset: "Access Presets", LeaveBalance: "Leave Balances",
+  LeaveType: "Leave Types", CalendarDay: "Holidays & Calendar", Office: "Office Settings", Announcement: "Announcements",
+  DailyUpdate: "Daily Updates", AuditLog: "Audit Log",
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  create: "Created", update: "Edited", delete: "Deleted", approved: "Approved", rejected: "Rejected", cancel: "Cancelled",
+  undo: "Reopened", edit: "Edited Day", "make-full-day": "Made Full Day", "keep-half-day": "Kept Half Day", grant: "Granted",
+  revoke: "Revoked", assign: "Assigned", owner: "Owner Changed", status: "Status Changed", members: "Members Changed",
+  export: "Exported", import: "Imported", adjust: "Balance Adjusted", offboard: "Offboarded", prune: "Cleared",
+};
+
+/** "Approved Sharad's…" → "approved Sharad's…", so it reads after the actor's name. */
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+const label = (map: Record<string, string>, v: string) => map[v] ?? v.charAt(0).toUpperCase() + v.slice(1).replace(/-/g, " ");
 
 async function AuditBody({ searchParams }: { searchParams: Promise<AuditFilters> }) {
   const [me, filters] = await Promise.all([getCurrentEmployee(), searchParams]);
@@ -55,13 +60,13 @@ async function AuditBody({ searchParams }: { searchParams: Promise<AuditFilters>
         {/* Plain GET form: filters live in the URL, so they can be shared. */}
         <Form action="/audit" className="flex flex-wrap items-end gap-2">
           <div className="space-y-1 text-[11px] text-muted-foreground">Area
-            <FormSelect key={`entity-${filters.entity ?? ""}`} name="entity" aria-label="Area" defaultValue={filters.entity} allLabel="All" options={data.options.entities.map((e) => ({ value: e, label: e }))} />
+            <FormSelect key={`entity-${filters.entity ?? ""}`} name="entity" aria-label="Area" defaultValue={filters.entity} allLabel="All" options={data.options.entities.map((e) => ({ value: e, label: label(AREA_LABELS, e) }))} />
           </div>
           <div className="space-y-1 text-[11px] text-muted-foreground">Person
             <FormSelect key={`actor-${filters.actor ?? ""}`} name="actor" aria-label="Person" defaultValue={filters.actor} allLabel="Anyone" options={data.options.actors.map((a) => ({ value: a.id, label: a.name }))} />
           </div>
           <div className="space-y-1 text-[11px] text-muted-foreground">Action
-            <FormSelect key={`action-${filters.action ?? ""}`} name="action" aria-label="Action" defaultValue={filters.action} allLabel="Any" options={data.options.actions.map((a) => ({ value: a, label: a }))} />
+            <FormSelect key={`action-${filters.action ?? ""}`} name="action" aria-label="Action" defaultValue={filters.action} allLabel="Any" options={data.options.actions.map((a) => ({ value: a, label: label(ACTION_LABELS, a) }))} />
           </div>
           <div className="space-y-1 text-[11px] text-muted-foreground">From
             <DatePicker key={`from-${filters.from ?? ""}`} name="from" aria-label="From" defaultValue={filters.from} placeholder="Any date" clearable className="w-40" />
@@ -78,50 +83,33 @@ async function AuditBody({ searchParams }: { searchParams: Promise<AuditFilters>
       {data.rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border/60 p-10 text-center text-sm text-muted-foreground">No entries match these filters.</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/20 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th className="px-4 py-2 font-medium">When</th>
-                <th className="px-4 py-2 font-medium">Who</th>
-                <th className="px-4 py-2 font-medium">What</th>
-                <th className="px-4 py-2 font-medium">Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => {
-                const lines = describe(r.changes);
-                return (
-                  <tr key={r.id} className="border-t border-border/40 align-top">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs tabular-nums text-muted-foreground">
-                      {new Date(r.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {r.actor ? (
-                        <div className="flex items-center gap-2">
-                          <UserAvatar className="h-6 w-6" user={r.actor} textClassName="text-[9px]" />
-                          <span className="whitespace-nowrap">{r.actor.name}</span>
-                        </div>
-                      ) : <span className="text-muted-foreground">System</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
-                      <span className="font-medium">{r.entity}</span> <span className="text-muted-foreground">· {r.action}</span>
-                      {r.href && <Link href={r.href} prefetch={false} className="ml-2 text-xs underline underline-offset-2">Open</Link>}
-                    </td>
-                    <td className="max-w-xl px-4 py-2.5 text-xs text-muted-foreground">
-                      {lines.length === 0 ? "—" : (
-                        <details>
-                          <summary className="cursor-pointer truncate">{lines[0]}{lines.length > 1 ? ` (+${lines.length - 1})` : ""}</summary>
-                          <ul className="mt-1 space-y-0.5">{lines.map((l, i) => <li key={i} className="break-words">{l}</li>)}</ul>
-                        </details>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ol className="divide-y divide-border/40 overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]">
+          {data.rows.map((r) => (
+            <li key={r.id} className="flex gap-3 px-4 py-3">
+              {r.actor
+                ? <UserAvatar className="mt-0.5 h-7 w-7 shrink-0" user={r.actor} textClassName="text-[10px]" />
+                : <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">SYS</span>}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                  <p className="text-sm leading-snug">
+                    <span className="font-medium">{r.actor?.name ?? "System"}</span>{" "}
+                    <span className="text-foreground/90">{lowerFirst(r.summary)}</span>
+                    {r.href && <Link href={r.href} prefetch={false} className="ml-2 whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">Open</Link>}
+                  </p>
+                  <time dateTime={r.at} className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                    {new Date(r.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}
+                  </time>
+                </div>
+                {r.details.length > 0 && (
+                  <ul className="space-y-0.5 text-xs text-muted-foreground">
+                    {r.details.map((l, i) => <li key={i} className="break-words">{l}</li>)}
+                  </ul>
+                )}
+                <p className="text-[11px] text-muted-foreground/80">{label(AREA_LABELS, r.entity)}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
       )}
 
       {olderHref && (

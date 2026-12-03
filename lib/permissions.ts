@@ -74,6 +74,27 @@ export async function hasPermission(actor: Actor, permission: Permission, projec
   return false;
 }
 
+/**
+ * A Prisma `where` for the projects where the person has any of these
+ * permissions, by the same rules as hasPermission: {} means every project.
+ * Lists what a picker may offer (e.g. projects you can add tasks to).
+ */
+export async function projectsWithPermission(actor: Actor, permissions: Permission[]) {
+  if (isAdminRole(actor.role)) return {};
+  const access = await getAccess(actor.id);
+  if (permissions.some((p) => access.presetPermissions.includes(p))) return {};
+  const grants = activeGrants(access).filter((g) => permissions.includes(g.permission as Permission));
+  if (grants.some((g) => g.projectId === null)) return {};
+  const granted = grants.map((g) => g.projectId).filter((id): id is string => !!id);
+  const leads = permissions.some((p) => LEAD_PERMISSIONS.has(p));
+  return {
+    OR: [
+      ...(granted.length ? [{ id: { in: granted } }] : []),
+      ...(leads ? [{ leadId: actor.id }, { team: { leadId: actor.id } }] : []),
+    ],
+  };
+}
+
 /** Company-wide permissions (presets + global grants). Used to show or hide UI. */
 export async function getEffectivePermissions(actor: Actor): Promise<Permission[]> {
   if (isAdminRole(actor.role)) return ALL_PERMISSIONS;

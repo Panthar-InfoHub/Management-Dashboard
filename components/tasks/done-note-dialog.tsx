@@ -46,7 +46,7 @@ export function DoneNoteDialog({
           <p className="text-[11px] text-muted-foreground">{ok ? "Looks good." : `At least ${DONE_NOTE_MIN} characters.`}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => { setNote(""); onCancel(); }} disabled={pending}>Keep Open</Button>
-            <Button type="submit" disabled={!ok || pending}>{pending ? "Saving…" : "Mark as Done"}</Button>
+            <Button type="submit" disabled={pending} disabledReason={!ok && `Write at least ${DONE_NOTE_MIN} characters about what was done.`}>{pending ? "Saving…" : "Mark as Done"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

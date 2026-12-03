@@ -71,6 +71,11 @@ export function CalendarManager({ days, currentYear, canManage, canAnnounce }: {
   const ready =
     !!form.date && (!several || (!!form.endDate && form.endDate >= form.date)) && (form.kind !== "HOLIDAY" || !!form.name.trim()) &&
     (!announce || (!!title.trim() && !!body.trim()));
+  const notReady =
+    !form.date ? "Pick a date first."
+    : several && (!form.endDate || form.endDate < form.date) ? "Pick an end date on or after the start date."
+    : form.kind === "HOLIDAY" && !form.name.trim() ? "Give the holiday a name."
+    : "Add the announcement's title and message, or turn the announcement off.";
 
   const add = () => {
     startTransition(async () => {
@@ -182,7 +187,7 @@ export function CalendarManager({ days, currentYear, canManage, canAnnounce }: {
           <p className="text-xs text-muted-foreground">
             {several && span > 1 ? `${span} days, weekends included. Dates already set are replaced.` : "Weekly offs stay as they are unless you set them here."}
           </p>
-          <Button type="submit" disabled={isPending || !ready}>
+          <Button type="submit" disabled={isPending} disabledReason={!ready && notReady}>
             {isPending ? "Saving…" : `${several && span > 1 ? `Add ${span} Days` : "Add Day"}${announce ? " and Announce" : ""}`}
           </Button>
         </div>

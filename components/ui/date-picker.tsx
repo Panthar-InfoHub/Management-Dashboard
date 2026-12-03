@@ -16,6 +16,7 @@ const toDate = (key: string | undefined) => {
   return new Date(y, m - 1, d);
 };
 const toKey = (date: Date) => format(date, "yyyy-MM-dd");
+const clampMonth = (date: Date, min?: Date, max?: Date) => (min && date < min ? min : max && date > max ? max : date);
 
 export const triggerClass =
   "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-left text-sm transition-colors outline-none hover:bg-accent/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30";
@@ -99,7 +100,9 @@ export function DatePicker({
         <Calendar
           mode="single"
           selected={selected}
-          defaultMonth={selected ?? maxDate ?? minDate}
+          // Open on the chosen date, else this month (kept inside min/max). Never on the max month:
+          // a picker allowing a month ahead opened on next month, and people picked the wrong "1".
+          defaultMonth={selected ?? clampMonth(new Date(), minDate, maxDate)}
           captionLayout="dropdown"
           startMonth={minDate ?? new Date(thisYear - 10, 0)}
           endMonth={maxDate ?? new Date(thisYear + 3, 11)}

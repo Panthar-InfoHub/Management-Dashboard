@@ -137,7 +137,7 @@ export function OfficeTab({ office }: { office: OfficeSettings }) {
             )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setPickerOpen(false)}>Cancel</Button>
-              <Button type="button" onClick={applyPicked} disabled={!picked}>Use This Location</Button>
+              <Button type="button" onClick={applyPicked} disabledReason={!picked && "Tap the map to pick a location first."}>Use This Location</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

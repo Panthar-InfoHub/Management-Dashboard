@@ -138,7 +138,7 @@ export function TaskComments({
                         <Textarea value={editDraft} onChange={(e) => setEditDraft(e.target.value)} rows={3} autoFocus maxLength={5000} />
                         <div className="flex gap-2 justify-end">
                           <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(null)}>Cancel</Button>
-                          <Button type="button" size="sm" onClick={() => saveEdit(c.id)} disabled={!editDraft.trim()}>Save Comment</Button>
+                          <Button type="button" size="sm" onClick={() => saveEdit(c.id)} disabledReason={!editDraft.trim() && "The comment can't be empty."}>Save Comment</Button>
                         </div>
                       </div>
                     ) : (
@@ -180,7 +180,7 @@ export function TaskComments({
           />
           <div className="flex items-center justify-end gap-3">
             <span className="text-[11px] text-muted-foreground">⌘/Ctrl + Enter</span>
-            <Button type="submit" size="sm" disabled={!draft.trim() || isPending}>Comment</Button>
+            <Button type="submit" size="sm" disabled={isPending} disabledReason={!draft.trim() && "Write a comment first."}>Comment</Button>
           </div>
           </div>
         </form>

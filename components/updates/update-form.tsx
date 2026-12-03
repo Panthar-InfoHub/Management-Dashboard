@@ -140,7 +140,8 @@ export function UpdateForm({
                   role="combobox"
                   aria-expanded={pickerOpen}
                   aria-labelledby="update-tasks-label"
-                  disabled={busy || data.taskOptions.length === 0}
+                  disabled={busy}
+                  disabledReason={data.taskOptions.length === 0 && "You have no tasks to link yet. Tasks assigned to you show up here."}
                   className="h-auto min-h-9 w-full justify-between px-2.5 py-1.5 font-normal"
                 >
                   <span className="grid min-w-0 flex-1 gap-1 sm:grid-cols-2">
@@ -209,7 +210,7 @@ export function UpdateForm({
             </div>
             <div className="flex items-center gap-2">
               {onCancel && <Button type="button" variant="ghost" onClick={onCancel} disabled={isSaving}>{cancelLabel ?? "Cancel"}</Button>}
-              <Button type="submit" disabled={busy || !body.trim() || !dirty}>{data.update ? "Save Changes" : "Save Update"}</Button>
+              <Button type="submit" disabled={busy} disabledReason={!body.trim() ? "Write what you worked on first." : !dirty && "Nothing has changed yet."}>{data.update ? "Save Changes" : "Save Update"}</Button>
             </div>
           </div>
         </>

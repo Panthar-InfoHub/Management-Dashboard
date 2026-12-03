@@ -151,7 +151,7 @@ export function NewSubtaskDialog({
           <div className="flex items-center gap-2">
             <span className="hidden text-[11px] text-muted-foreground sm:inline">⌘/Ctrl + Enter</span>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>Cancel</Button>
-            <Button type="submit" form="new-subtask" disabled={!form.title.trim() || isPending}>{isPending ? "Creating…" : "Create Subtask"}</Button>
+            <Button type="submit" form="new-subtask" disabled={isPending} disabledReason={!form.title.trim() && "Add a title first."}>{isPending ? "Creating…" : "Create Subtask"}</Button>
           </div>
         </DialogFooter>
       </DialogContent>

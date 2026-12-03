@@ -377,8 +377,8 @@ export function TaskDetailClient({
               size="sm"
               className="h-8 gap-1.5"
               onClick={() => changeStatus("DONE")}
-              disabled={openSubtasks > 0 || isPending}
-              title={openSubtasks > 0 ? `Finish ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first` : undefined}
+              disabled={isPending}
+              disabledReason={openSubtasks > 0 && `Finish ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first.`}
             >
               <Check className="h-3.5 w-3.5" /> Mark Done
             </Button>
@@ -616,7 +616,7 @@ export function TaskDetailClient({
             <Textarea autoFocus aria-label="Reason" rows={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Why? e.g. Client dropped this feature." disabled={isPending} />
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setCancelOpen(false)} disabled={isPending}>Keep Task</Button>
-              <Button type="submit" disabled={isPending || cancelReason.trim().length < 3}>{isPending ? "Cancelling…" : "Cancel Task"}</Button>
+              <Button type="submit" disabled={isPending} disabledReason={cancelReason.trim().length < 3 && "Say why (at least 3 characters)."}>{isPending ? "Cancelling…" : "Cancel Task"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

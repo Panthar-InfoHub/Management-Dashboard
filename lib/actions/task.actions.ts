@@ -2,9 +2,9 @@
 import { UserError } from "@/lib/errors";
 
 import { db } from "@/lib/db";
-import { requireAuth, getCurrentEmployee, checkPermission } from "@/lib/auth";
+import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
-import { assertAssignable } from "@/lib/tasks/assignees";
+import { assertAssignable, canAddTaskTo } from "@/lib/tasks/assignees";
 import { audit, diffFields } from "@/lib/audit";
 import type { TaskStatus, TaskPriority, Prisma } from "@/lib/generated/prisma";
 import { DONE_NOTE_MIN, GENERAL_TASK_KEY } from "@/lib/tasks/keys";
@@ -130,10 +130,13 @@ export async function createTaskAction(data: {
   if (!data.title?.trim()) throw new UserError("Task title is required.");
   assertValidPriority(data.priority);
 
-  // Anyone can add a General task; project tasks need task:create there
-  // (admins, project and team leads, or a grant).
+  // Anyone can add a General task; a project task needs task:create there
+  // (admins, project and team leads, a grant) or membership of the project.
   const projectId = data.projectId?.trim() || null;
-  const employee = projectId ? await requireAuth("task:create", projectId) : await getCurrentEmployee();
+  const employee = await getCurrentEmployee();
+  if (projectId && !(await canAddTaskTo(projectId))) {
+    throw new UserError("You can't add tasks to this project. Ask its lead to add you as a member.");
+  }
   const { ownerId, assigneeIds } = ownerAndAssignees(data.ownerId, uniqueIds(data.assigneeIds));
   await assertAssignable(projectId, assigneeIds, [], { outside: data.outside });
   const startDate = toDate(data.startDate);
@@ -204,9 +207,9 @@ export async function updateTaskAction(taskId: string, data: {
 
   const projectId = data.projectId === undefined ? existingTask.projectId : data.projectId || null;
   if (projectId !== existingTask.projectId) {
-    // Moving into a project needs task:create rights there; anyone may move a task to General.
-    if (projectId && !(await checkPermission("task:create", projectId)) && !(await checkPermission("task:update", projectId))) {
-      throw new UserError("You do not have permission to move tasks into that project.");
+    // Moving into a project: the same rule as adding a task there (or task:update). Anyone may move a task to General.
+    if (projectId && !(await canAddTaskTo(projectId)) && !(await checkPermission("task:update", projectId))) {
+      throw new UserError("You can't move tasks into that project. Ask its lead to add you as a member.");
     }
     if (existingTask.parentId) throw new UserError("Subtasks stay in their parent's project. Move the parent task instead.");
   }
@@ -540,12 +543,6 @@ export async function restoreTaskAction(taskId: string) {
   revalidateTaskViews(task);
   return { success: true };
 }
-
-/** Single-assignee shortcut kept for existing callers. */
-export async function assignTaskAction(taskId: string, assigneeId: string | null) {
-  return setTaskAssigneesAction(taskId, assigneeId ? [assigneeId] : []);
-}
-
 
 export async function deleteTaskAction(taskId: string) {
   const existingTask = await db.task.findUnique({

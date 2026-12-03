@@ -97,7 +97,9 @@ export function RequestDialog({
   const [isPending, startTransition] = useTransition();
   const [kind, setKind] = useState<RequestKindValue>(fixedKind ?? "LEAVE");
   const trigger = fixedKind ? TRIGGERS[fixedKind] : { label: "New Request", title: "New Request", icon: Plus };
-  const [form, setForm] = useState({ ...EMPTY, leaveTypeId: leaveTypes[0]?.leaveTypeId ?? "", startDate: defaultDate ?? "", endDate: defaultDate ?? "" });
+  // A late arrival is usually for today: start there so nobody has to find the day in the calendar.
+  const firstDate = defaultDate ?? (fixedKind === "LATE_ARRIVAL" ? today : "");
+  const [form, setForm] = useState({ ...EMPTY, leaveTypeId: leaveTypes[0]?.leaveTypeId ?? "", startDate: firstDate, endDate: firstDate });
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const selectedType = leaveTypes.find((t) => t.leaveTypeId === form.leaveTypeId);
   const single = kind === "ATTENDANCE_FIX" || kind === "LATE_ARRIVAL" || form.dayPart !== "FULL";
@@ -141,7 +143,7 @@ export function RequestDialog({
         });
         toast.success(kind === "ATTENDANCE_FIX" ? "Time correction sent for approval" : kind === "LATE_ARRIVAL" ? "Late arrival request sent" : `${REQUEST_KIND_LABELS[kind]} request sent · ${res.days} day${res.days === 1 ? "" : "s"}`);
         setOpen(false);
-        setForm({ ...EMPTY, leaveTypeId: leaveTypes[0]?.leaveTypeId ?? "" });
+        setForm({ ...EMPTY, leaveTypeId: leaveTypes[0]?.leaveTypeId ?? "", startDate: fixedKind === "LATE_ARRIVAL" ? today : "", endDate: fixedKind === "LATE_ARRIVAL" ? today : "" });
         setRecorded(null);
         // Drop ?fix=… so a refresh doesn't open the form again.
         if (defaultOpen) {
@@ -286,7 +288,17 @@ export function RequestDialog({
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={isPending || !form.startDate || (kind === "ATTENDANCE_FIX" && (!form.fixCheckIn || (!form.fixCheckOut && !checkOutOptional))) || (needsArriveBy && !form.arriveBy) || form.reason.trim().length < 3}>
+            <Button
+              type="submit"
+              disabled={isPending}
+              disabledReason={
+                !form.startDate ? "Pick a date first."
+                : kind === "ATTENDANCE_FIX" && !form.fixCheckIn ? "Enter the clock-in time."
+                : kind === "ATTENDANCE_FIX" && !form.fixCheckOut && !checkOutOptional ? "Enter the clock-out time."
+                : needsArriveBy && !form.arriveBy ? "Enter the time you'll arrive by."
+                : form.reason.trim().length < 3 && "Add a reason (at least 3 characters)."
+              }
+            >
               {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
               {isPending ? "Sending…" : "Send Request"}
             </Button>

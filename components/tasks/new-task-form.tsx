@@ -21,6 +21,8 @@ import { errorMessage } from "@/lib/errors";
 import { taskKey } from "@/lib/tasks/keys";
 import { cn } from "@/lib/utils";
 
+const NO_PROJECTS = "You aren't in any project you can add tasks to. Ask a project lead to add you as a member.";
+
 /** Project value for General tasks (no project). Must match GENERAL_FILTER. */
 const GENERAL = "GENERAL";
 const PRIORITIES = [
@@ -42,9 +44,10 @@ export function NewTaskForm({
   projects,
   employees,
   initialData,
-  canAssign,
   assignableByProject = {},
   outsideAllowed = {},
+  selfOnly = {},
+  meId,
   defaultProject,
 }: {
   projects: { id: string; name: string }[];
@@ -54,7 +57,9 @@ export function NewTaskForm({
   outsideAllowed?: Record<string, boolean>;
   /** The task being edited (edit page). */
   initialData?: EditableTask;
-  canAssign?: boolean;
+  /** Projects where this person adds tasks only for themselves (a member without task access). */
+  selfOnly?: Record<string, boolean>;
+  meId: string;
   /** Pre-selected project, e.g. from a project's Add Task button. */
   defaultProject?: string;
 }) {
@@ -62,14 +67,17 @@ export function NewTaskForm({
   const [isPending, startTransition] = useTransition();
   const [pickerOpen, setPickerOpen] = useState(false);
   const initialAssigneeIds: string[] = initialData?.assignees?.map((a: Person) => a.id) ?? [];
+  const firstProject = initialData ? (initialData.projectId ?? GENERAL) : (defaultProject ?? (projects.length ? projects[0].id : GENERAL));
+  // A new task in a project where only you can be assigned starts assigned to you.
+  const firstAssignees = initialData ? initialAssigneeIds : selfOnly[firstProject] ? [meId] : [];
 
   const [form, setForm] = useState({
     title: (initialData?.title as string) ?? "",
     description: (initialData?.description as string) ?? "",
     priority: ((initialData?.priority as Priority) ?? "MEDIUM") as Priority,
-    assigneeIds: initialAssigneeIds,
-    ownerId: (initialData?.ownerId as string) ?? "",
-    project: initialData ? (initialData.projectId ?? GENERAL) : (defaultProject ?? (projects.length ? projects[0].id : GENERAL)),
+    assigneeIds: firstAssignees,
+    ownerId: (initialData?.ownerId as string) ?? firstAssignees[0] ?? "",
+    project: firstProject,
     // Dates are optional: nothing is pre-filled.
     startDate: initialData?.startDate ? format(new Date(initialData.startDate), "yyyy-MM-dd") : "",
     dueDate: initialData?.dueDate ? format(new Date(initialData.dueDate), "yyyy-MM-dd") : "",
@@ -95,7 +103,8 @@ export function NewTaskForm({
   const changeProject = (project: string) => {
     if (outsideAllowed[project] && outsideOn) return set({ project });
     const ok = allowedFor(project);
-    const assigneeIds = form.assigneeIds.filter((id) => ok.has(id));
+    const kept = form.assigneeIds.filter((id) => ok.has(id));
+    const assigneeIds = kept.length === 0 && selfOnly[project] ? [meId] : kept;
     set({ project, assigneeIds, ownerId: assigneeIds.includes(form.ownerId) ? form.ownerId : assigneeIds[0] ?? "" });
   };
 
@@ -156,7 +165,7 @@ export function NewTaskForm({
         </div>
         <div className="flex gap-2">
           <Button asChild variant="outline" disabled={isPending}><Link href={backHref}>Cancel</Link></Button>
-          <Button type="submit" disabled={isPending || !form.title.trim()} title="⌘/Ctrl + Enter">
+          <Button type="submit" disabled={isPending} title="⌘/Ctrl + Enter">
             {isPending ? "Saving…" : initialData ? "Save Task" : "Create Task"}
           </Button>
         </div>
@@ -174,8 +183,8 @@ export function NewTaskForm({
       <FormSection title="Where" description="A project, or General for work that isn't part of one.">
         <div role="radiogroup" aria-label="Where" className="grid grid-cols-2 gap-2 sm:max-w-md">
           {([
-            { id: "project", label: "In a Project", sub: projects.length ? `${projects.length} available` : "None you can add to", disabled: projects.length === 0 },
-            { id: "general", label: "General", sub: "ID like GEN-4", disabled: false },
+            { id: "project", label: "In a Project", sub: projects.length ? `${projects.length} available` : "None you can add to", unavailable: projects.length === 0 },
+            { id: "general", label: "General", sub: "ID like GEN-4", unavailable: false },
           ] as const).map((o) => {
             const active = o.id === "general" ? isGeneral : !isGeneral;
             return (
@@ -184,10 +193,13 @@ export function NewTaskForm({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                disabled={o.disabled || isPending}
-                onClick={() => changeProject(o.id === "general" ? GENERAL : lastProject ?? GENERAL)}
+                // Not `disabled`: a click says why it's unavailable.
+                aria-disabled={o.unavailable || undefined}
+                disabled={isPending}
+                title={o.unavailable ? NO_PROJECTS : undefined}
+                onClick={() => o.unavailable ? toast.info(NO_PROJECTS) : changeProject(o.id === "general" ? GENERAL : lastProject ?? GENERAL)}
                 className={cn(
-                  "rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                  "rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
                   active ? "border-foreground bg-muted/40" : "border-border hover:bg-muted/30"
                 )}
               >
@@ -197,6 +209,7 @@ export function NewTaskForm({
             );
           })}
         </div>
+        {projects.length === 0 && <p className="text-xs text-muted-foreground">{NO_PROJECTS}</p>}
         {isGeneral ? (
           <p className="text-xs text-muted-foreground">Seen only by you, the people assigned, admins and people with task access.</p>
         ) : (
@@ -210,10 +223,15 @@ export function NewTaskForm({
       </FormSection>
 
       <FormSection title="People" description="Everyone working on it. One of them owns it.">
-        <FormField label="Assignees" hint={assignable.length === 0 ? (isGeneral ? "You can assign yourself and people in teams you lead." : "No one is on this project yet. Add members to the project first.") : undefined}>
+        <FormField
+          label="Assignees"
+          hint={selfOnly[form.project]
+            ? "On this project you can assign only yourself. The project lead can add other people."
+            : assignable.length === 0 ? (isGeneral ? "You can assign yourself and people in teams you lead." : "No one is on this project yet. Add members to the project first.") : undefined}
+        >
           <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
             <PopoverTrigger asChild>
-              <Button type="button" variant="outline" role="combobox" aria-expanded={pickerOpen} disabled={isPending || canAssign === false} className="h-auto min-h-9 w-full justify-between px-2.5 py-1.5 font-normal">
+              <Button type="button" variant="outline" role="combobox" aria-expanded={pickerOpen} disabled={isPending} className="h-auto min-h-9 w-full justify-between px-2.5 py-1.5 font-normal">
                 <span className="flex flex-wrap gap-1">
                   {form.assigneeIds.length === 0 && <span className="py-0.5 text-muted-foreground">Add people…</span>}
                   {form.assigneeIds.map((id) => {
@@ -277,7 +295,7 @@ export function NewTaskForm({
         </FormField>
         {form.assigneeIds.length > 1 && (
           <FormField label="Owner" hint="The one person accountable for it.">
-            <Select value={form.ownerId} onValueChange={(v) => set({ ownerId: v })} disabled={isPending || canAssign === false}>
+            <Select value={form.ownerId} onValueChange={(v) => set({ ownerId: v })} disabled={isPending}>
               <SelectTrigger className="h-9 w-full sm:max-w-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {form.assigneeIds.map((id) => byId.get(id)).filter(Boolean).map((p) => <SelectItem key={p!.id} value={p!.id}>{p!.firstName} {p!.lastName}</SelectItem>)}

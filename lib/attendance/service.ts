@@ -158,7 +158,11 @@ export async function recordClockIn(input: {
     awaitingWfh,
     lateExcused: late?.lateExcused ?? excuseNow,
     // Settled by an approval: the clock-out adds hours but doesn't redo the status.
-    reviewStatus: late || excuseNow ? ("APPROVED" as const) : null,
+    // An approved late arrival they clocked in after: the approver already said
+    // yes to being late, so the half day waits for them to keep or lift it.
+    reviewStatus: late || excuseNow
+      ? ("APPROVED" as const)
+      : missedArriveBy && outcome.status === "HALF_DAY" ? ("PENDING" as const) : null,
   };
 
   let recordId: string;
@@ -183,7 +187,7 @@ export async function recordClockIn(input: {
     awaitingWfh && `Clocked in at ${time} as WFH. It's confirmed when your request is approved.`,
     !awaitingWfh && dayKind === "WFH" && person?.flexibleWfh && coverage?.kind !== "WFH" && `Clocked in at ${time} · working from home.`,
     closedMissed && `${closedMissed} had no clock-out, so it closed as a missed checkout. Send a time correction with your clock-out time.`,
-    missedArriveBy && lateArrival?.arriveBy && `Your approved late arrival was until ${formatClock(lateArrival.arriveBy, office.timezone)} (plus ${office.graceMinutes} min), and you clocked in later, so the normal late rule applies today.`,
+    missedArriveBy && lateArrival?.arriveBy && `Your approved late arrival was until ${formatClock(lateArrival.arriveBy, office.timezone)} (plus ${office.graceMinutes} min), and you clocked in later, so the normal late rule applies today${outcome.status === "HALF_DAY" ? ". Your approver can still make it a full day" : ""}.`,
     !missedArriveBy && outcome.status === "HALF_DAY" && outcome.isLate && !late && !excuseNow && `Clocked in after ${to12h(office.lateAfter)}, so today is a half day. Late for a reason? Send a Late Arrival request.`,
     late && `Clocked in after ${to12h(office.lateAfter)}. Your approved late arrival counts today as ${late.status === "LATE" ? "Late" : late.status === "WFH" ? "WFH" : "Present"}.`,
   ].filter(Boolean);

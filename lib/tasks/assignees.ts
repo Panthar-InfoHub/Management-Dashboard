@@ -5,7 +5,7 @@ import { UserError } from "@/lib/errors";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { checkPermission, getCurrentEmployee } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, projectsWithPermission } from "@/lib/permissions";
 
 const assignableSelect = { id: true, firstName: true, lastName: true, avatarUrl: true } as const;
 export type AssignableEmployee = { id: string; firstName: string; lastName: string; avatarUrl: string | null };
@@ -74,6 +74,36 @@ export const getAllAssignable = cache(async (): Promise<AssignableEmployee[]> =>
   db.employee.findMany({ where: { status: { not: "INACTIVE" } }, select: assignableSelect, orderBy: { firstName: "asc" } })
 );
 
+// ─── Who may add tasks to a project, and assign others there ───
+// Add a task: task:create there (admins, project and team leads, a grant) or
+// being a member of the project. Assign other people: task:create, task:assign
+// or task:update there. A member without those adds tasks for themselves only.
+
+/** Powers that let someone run a project's tasks, not only their own. */
+const MANAGE_TASKS = ["task:create", "task:assign", "task:update"] as const;
+
+/** Prisma `where` for the projects someone can add tasks to; {} means all. */
+export async function addableProjectsWhere(me: { id: string; role: string }) {
+  const managed = await projectsWithPermission(me, ["task:create"]);
+  if (!managed.OR) return {}; // every project
+  return { OR: [...managed.OR, { members: { some: { employeeId: me.id } } }] };
+}
+
+/** May the signed-in person add a task to this project? */
+export async function canAddTaskTo(projectId: string): Promise<boolean> {
+  const me = await getCurrentEmployee();
+  if (await hasPermission(me, "task:create", projectId)) return true;
+  return !!(await db.projectMember.findFirst({ where: { projectId, employeeId: me.id }, select: { employeeId: true } }));
+}
+
+/** May the signed-in person assign people other than themselves here? General tasks use their own pool. */
+export const canAssignOthers = cache(async (projectId: string | null): Promise<boolean> => {
+  if (!projectId) return true;
+  const me = await getCurrentEmployee();
+  for (const p of MANAGE_TASKS) if (await hasPermission(me, p, projectId)) return true;
+  return false;
+});
+
 /**
  * Throw unless every id in `assigneeIds` can be assigned on the project.
  * With `outside`, anyone active can be assigned, if the caller may do that.
@@ -83,6 +113,13 @@ export const getAllAssignable = cache(async (): Promise<AssignableEmployee[]> =>
 export async function assertAssignable(projectId: string | null, assigneeIds: string[], alreadyAssigned: string[] = [], opts: { outside?: boolean } = {}) {
   const newIds = assigneeIds.filter((id) => !alreadyAssigned.includes(id));
   if (newIds.length === 0) return;
+
+  if (projectId && !(await canAssignOthers(projectId))) {
+    const me = await getCurrentEmployee();
+    if (newIds.some((id) => id !== me.id)) {
+      throw new UserError("On this project you can only assign yourself. Ask the project lead to assign other people.");
+    }
+  }
 
   if (opts.outside && !(await canAssignOutside(projectId))) {
     throw new UserError("You can't assign people from outside this project. Ask its lead or an admin.");
@@ -131,4 +168,44 @@ export async function getOutsideAllowed(projectIds: string[]): Promise<Record<st
   if (await canAssignOutside(null)) return Object.fromEntries(ids.map((id) => [id ?? "GENERAL", true]));
   const flags = await Promise.all(ids.map((id) => canAssignOutside(id)));
   return Object.fromEntries(ids.map((id, i) => [id ?? "GENERAL", flags[i]]));
+}
+
+/**
+ * Everything the New and Edit task forms need, by one set of rules:
+ * the projects you can add to (plus `keep`, the task's own project when
+ * editing), who can be assigned on each, and where only you can be.
+ */
+export async function getTaskFormOptions(keep?: { id: string; name: string } | null) {
+  const me = await getCurrentEmployee();
+  const [projects, employees] = await Promise.all([
+    db.project.findMany({
+      where: { status: { not: "COMPLETED" }, ...(await addableProjectsWhere(me)) },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    db.employee.findMany({
+      where: { status: "ACTIVE" },
+      select: assignableSelect,
+      orderBy: { firstName: "asc" },
+    }),
+  ]);
+  // Editing keeps the task's own project in the list, even if completed.
+  if (keep && !projects.some((p) => p.id === keep.id)) projects.unshift(keep);
+
+  const ids = projects.map((p) => p.id);
+  const [assignableByProject, general, outsideAllowed, manageable] = await Promise.all([
+    getAssignableIdsByProject(ids),
+    getGeneralAssignable(),
+    getOutsideAllowed(ids),
+    Promise.all(ids.map((id) => canAssignOthers(id))),
+  ]);
+  assignableByProject.GENERAL = general.map((e) => e.id);
+  // A member who can't assign others: the list is just them.
+  const selfOnly: Record<string, boolean> = {};
+  ids.forEach((id, i) => {
+    if (manageable[i]) return;
+    selfOnly[id] = true;
+    assignableByProject[id] = [me.id];
+  });
+  return { projects, employees, assignableByProject, outsideAllowed, selfOnly, meId: me.id };
 }

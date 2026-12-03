@@ -55,7 +55,7 @@ export function NotificationsClient({ initialNotifications }: { initialNotificat
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex justify-end mb-4">
-        <Button variant="secondary" size="sm" onClick={handleMarkAllRead} disabled={isPending || unread.length === 0} className="gap-2 text-xs">
+        <Button variant="secondary" size="sm" onClick={handleMarkAllRead} disabled={isPending} disabledReason={unread.length === 0 && "No unread notifications."} className="gap-2 text-xs">
           <CheckCheck className="h-3.5 w-3.5" /> Mark All Read
         </Button>
       </div>

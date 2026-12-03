@@ -167,7 +167,7 @@ export function EditDayDialog({
 
         <DialogFooter className="m-0 rounded-b-xl border-t border-border/60 px-6 py-3">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>Cancel</Button>
-          <Button type="submit" form={`edit-day-${employeeId}-${date}`} disabled={isPending || reason.trim().length < 3}>{isPending ? "Saving…" : "Save Day"}</Button>
+          <Button type="submit" form={`edit-day-${employeeId}-${date}`} disabled={isPending} disabledReason={reason.trim().length < 3 && "Add a reason (at least 3 characters)."}>{isPending ? "Saving…" : "Save Day"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

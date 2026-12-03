@@ -277,7 +277,7 @@ export function EmployeesClient({ initialEmployees, teams = [], canViewProfiles 
                 <div className="text-[11px] text-muted-foreground bg-muted/30 p-3 rounded-lg border border-border/70 mt-4">
                   If you leave the password blank, an email invitation will be sent instead. If you set a password, the account is created instantly.
                 </div>
-                <Button onClick={handleCreateEmployee} disabled={isPending || !newEmp.firstName || !newEmp.email} className="w-full">
+                <Button onClick={handleCreateEmployee} disabled={isPending} disabledReason={!newEmp.firstName ? "Enter a first name." : !newEmp.email && "Enter an email address."} className="w-full">
                   {isPending ? "Adding..." : "Add Member"}
                 </Button>
               </div>
@@ -383,7 +383,7 @@ export function EmployeesClient({ initialEmployees, teams = [], canViewProfiles 
                           <div className="bg-primary/5 text-primary text-xs text-center p-3 rounded-md font-medium tracking-wide border border-primary/20">
                             Reserved Sequence: <span className="font-bold text-lg">{reservedSeq}</span>
                           </div>
-                          <Button onClick={handleGenerateCode} disabled={isPending || !joinDateStr || !reservedSeq} className="w-full">
+                          <Button onClick={handleGenerateCode} disabled={isPending} disabledReason={!joinDateStr ? "Pick the join date first." : !reservedSeq && "Reserve a sequence number first."} className="w-full">
                             {isPending ? "Generating..." : "Confirm & Save"}
                           </Button>
                         </div>
@@ -431,7 +431,7 @@ export function EmployeesClient({ initialEmployees, teams = [], canViewProfiles 
                           <div className="bg-primary/5 text-primary text-xs text-center p-3 rounded-md font-medium tracking-wide border border-primary/20">
                             Reserved Sequence: <span className="font-bold text-lg">{reservedSeq}</span>
                           </div>
-                          <Button onClick={handleGenerateCode} disabled={isPending || !joinDateStr || !reservedSeq} className="w-full">
+                          <Button onClick={handleGenerateCode} disabled={isPending} disabledReason={!joinDateStr ? "Pick the join date first." : !reservedSeq && "Reserve a sequence number first."} className="w-full">
                             {isPending ? "Generating..." : "Confirm & Save"}
                           </Button>
                         </div>

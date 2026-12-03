@@ -166,7 +166,7 @@ export function ClockCard({ today }: { today: Today }) {
             <Textarea autoFocus rows={3} aria-label="Reason" value={wfhReason} onChange={(e) => setWfhReason(e.target.value)} placeholder="Why? e.g. Couldn't reach the office, rain and traffic." disabled={isPending} />
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setWfhOpen(false)} disabled={isPending}>Cancel</Button>
-              <Button type="submit" disabled={isPending || wfhReason.trim().length < 3}>{isPending ? "Sending…" : "Request and Clock In"}</Button>
+              <Button type="submit" disabled={isPending} disabledReason={wfhReason.trim().length < 3 && "Say why (at least 3 characters)."}>{isPending ? "Sending…" : "Request and Clock In"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

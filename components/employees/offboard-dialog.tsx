@@ -112,7 +112,7 @@ export function OffboardDialog({ employeeId, name, checklist }: { employeeId: st
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>Cancel</Button>
-          <Button variant="destructive" onClick={submit} disabled={isPending || blocked || !reason.trim() || !endDate}>
+          <Button variant="destructive" onClick={submit} disabled={isPending} disabledReason={blocked ? "Hand over the projects and teams they lead first (listed above)." : !endDate ? "Pick their last working day." : !reason.trim() && "Add a reason."}>
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
             {isPending ? "Offboarding…" : `Offboard ${name}`}
           </Button>

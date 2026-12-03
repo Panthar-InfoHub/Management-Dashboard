@@ -153,7 +153,7 @@ export function AccessPresetsTab({ presets }: { presets: PresetRow[] }) {
                   <Trash2 className="h-3.5 w-3.5" /> Delete Preset
                 </Button>
               )}
-              <Button size="sm" onClick={save} disabled={isPending || !draft.name.trim()}>
+              <Button size="sm" onClick={save} disabled={isPending} disabledReason={!draft.name.trim() && "Give the preset a name."}>
                 {isPending ? "Saving…" : draft.id ? "Save Preset" : "Create Preset"}
               </Button>
             </div>

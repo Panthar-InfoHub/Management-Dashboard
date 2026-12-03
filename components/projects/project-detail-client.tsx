@@ -409,7 +409,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
           </form>
           <DialogFooter className="m-0 rounded-b-xl border-t border-border/60 px-6 py-3">
             <Button type="button" variant="ghost" onClick={() => setEditOpen(false)} disabled={isPending}>Cancel</Button>
-            <Button type="submit" form="edit-project" disabled={isPending || !editData.name.trim() || !editData.leadId || !editData.teamId}>
+            <Button type="submit" form="edit-project" disabled={isPending} disabledReason={!editData.name.trim() ? "Give the project a name." : !editData.leadId ? "Choose a lead." : !editData.teamId && "Choose a team."}>
               {isPending ? "Saving…" : "Save Changes"}
             </Button>
           </DialogFooter>

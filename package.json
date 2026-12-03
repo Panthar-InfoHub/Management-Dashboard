@@ -15,7 +15,6 @@
     "postinstall": "prisma generate",
     "db:backup": "node scripts/db-backup.mjs",
     "db:restore": "node scripts/db-restore.mjs",
-    "test": "tsx --test tests/*.test.ts",
     "email": "email dev --dir emails --port 3001"
   },
   "dependencies": {

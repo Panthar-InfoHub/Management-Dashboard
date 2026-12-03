@@ -48,6 +48,12 @@ export function PromoteDialog({
     (type !== "TITLE_CHANGE" || form.designation.trim()) &&
     (type !== "TRANSFER" || teamChanged) &&
     (type !== "PROMOTION" || form.designation.trim() || teamChanged || form.role !== employee.role);
+  const notValid =
+    !form.reason.trim() ? "Add a reason."
+    : !form.startDate ? "Pick the date it starts."
+    : type === "TITLE_CHANGE" ? "Enter the new designation."
+    : type === "TRANSFER" ? "Choose a different team."
+    : "Change the designation, team or role.";
 
   const submit = () => {
     startTransition(async () => {
@@ -126,7 +132,7 @@ export function PromoteDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>Cancel</Button>
-          <Button onClick={submit} disabled={isPending || !valid}>
+          <Button onClick={submit} disabled={isPending} disabledReason={!valid && notValid}>
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
             {isPending ? "Saving…" : "Save Change"}
           </Button>

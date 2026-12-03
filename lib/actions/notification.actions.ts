@@ -4,15 +4,6 @@ import { db } from "@/lib/db";
 import { getCurrentEmployee } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
-export async function getUnreadNotificationsCountAction() {
-  const employee = await getCurrentEmployee();
-  if (!employee) return 0;
-  
-  return await db.notification.count({
-    where: { recipientId: employee.id, isRead: false }
-  });
-}
-
 export async function getRecentNotificationsAction() {
   const employee = await getCurrentEmployee();
   if (!employee) return [];

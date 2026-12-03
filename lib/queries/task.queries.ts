@@ -1,6 +1,5 @@
-import { UserError } from "@/lib/errors";
 import { db } from "@/lib/db";
-import { type AuthEmployee, getCurrentEmployee, checkPermission } from "@/lib/auth";
+import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 
 export type TaskFilters = {
   team?: string;
@@ -94,15 +93,6 @@ export function canViewTask(task: TaskDetail, employeeId: string, canViewAll: bo
     || task.creatorId === employeeId
     || task.assignees.some((a) => a.id === employeeId)
     || (task.project?.members.some((m) => m.employeeId === employeeId) ?? false);
-}
-
-export async function getTaskById(taskId: string, callerEmployee?: AuthEmployee, canUpdate?: boolean) {
-  const employee = callerEmployee ?? (await getCurrentEmployee());
-  const task = await loadTaskDetail(taskId);
-  if (!task) return null;
-  const canViewAll = canUpdate !== undefined ? canUpdate : await checkPermission("task:update");
-  if (!canViewTask(task, employee.id, canViewAll)) throw new UserError("FORBIDDEN: Requires higher permission level");
-  return task;
 }
 
 export async function getTaskFilterDropdowns() {
