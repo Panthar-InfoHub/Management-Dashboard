@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
-import { REQUEST_KIND_LABELS, type RequestKindValue } from "@/lib/leave/rules";
-import { taskKey } from "@/lib/tasks/keys";
+import { REQUEST_KIND_LABELS, type RequestKindValue } from "@/features/leave/rules";
+import { taskKey } from "@/features/tasks/keys";
 import { appUrl, sendEmailsLater } from "@/lib/email/send";
 import AnnouncementEmail, { announcementSubject } from "@/emails/announcement";
 import TaskAssignedEmail, { taskAssignedSubject } from "@/emails/task-assigned";

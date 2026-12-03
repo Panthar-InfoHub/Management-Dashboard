@@ -3,10 +3,10 @@
 For admins and HR. Employees see a short version on the **Attendance Rules** page (`/rules`).
 
 How a day's attendance is decided, and how it can be corrected. The code
-follows this document: `lib/attendance/rules.ts` (pure rules),
-`lib/attendance/service.ts` (clock-in/out), `lib/attendance/fix.ts` and
-`lib/actions/request.actions.ts` (time corrections, late arrivals),
-`lib/actions/attendance-admin.actions.ts` (admin edits).
+follows this document: `features/attendance/rules.ts` (pure rules),
+`features/attendance/service.ts` (clock-in/out), `features/attendance/fix.ts` and
+`features/leave/actions.ts` (time corrections, late arrivals),
+`features/attendance/admin-actions.ts` (admin edits).
 
 ## Principles
 

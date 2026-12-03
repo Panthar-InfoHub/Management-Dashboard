@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { getEmployees } from "@/lib/queries/employee.queries";
+import { getEmployees } from "@/features/employees/queries";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
-import { EmployeesClient } from "@/components/employees/employees-client";
-import { canAssignRoles } from "@/lib/access";
+import { EmployeesClient } from "@/features/employees/components/employees-client";
+import { canAssignRoles } from "@/features/access/roles";
 import { db } from "@/lib/db";
 import { EmployeesBodySkeleton } from "./skeleton";
 

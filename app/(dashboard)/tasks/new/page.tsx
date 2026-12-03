@@ -1,5 +1,5 @@
-import { getTaskFormOptions } from "@/lib/tasks/assignees";
-import { NewTaskForm } from "@/components/tasks/new-task-form";
+import { getTaskFormOptions } from "@/features/tasks/assignees";
+import { NewTaskForm } from "@/features/tasks/components/new-task-form";
 
 export default async function NewTaskPage({ searchParams }: { searchParams: Promise<{ project?: string }> }) {
   const { project: defaultProject } = await searchParams;

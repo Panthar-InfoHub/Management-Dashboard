@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import { canViewTask, getSubtasks, loadTaskDetail } from "@/lib/queries/task.queries";
+import { canViewTask, getSubtasks, loadTaskDetail } from "@/features/tasks/queries";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { UserError } from "@/lib/errors";
-import { canAssignOutside, getAllAssignable, getAssignableEmployees } from "@/lib/tasks/assignees";
-import { TaskDetailClient } from "@/components/tasks/task-detail-client";
+import { canAssignOutside, getAllAssignable, getAssignableEmployees } from "@/features/tasks/assignees";
+import { TaskDetailClient } from "@/features/tasks/components/task-detail-client";
 import { db } from "@/lib/db";
 
 export default async function TaskDetailPage({ params }: { params: Promise<{ id: string }> }) {

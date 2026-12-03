@@ -1,5 +1,5 @@
-import { getRecentNotificationsAction } from "@/lib/actions/notification.actions";
-import { NotificationsClient } from "@/components/notifications/notifications-client";
+import { getRecentNotificationsAction } from "@/features/notifications/actions";
+import { NotificationsClient } from "@/features/notifications/components/notifications-client";
 
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
-import { getKanbanTasks, getTaskFilterDropdowns } from "@/lib/queries/task.queries";
-import { KanbanBoard } from "@/components/tasks/kanban-board";
+import { getKanbanTasks, getTaskFilterDropdowns } from "@/features/tasks/queries";
+import { KanbanBoard } from "@/features/tasks/components/kanban-board";
 
 import { getCurrentEmployee } from "@/lib/auth";
 

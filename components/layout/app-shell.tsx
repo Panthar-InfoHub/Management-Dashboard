@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 // Local development only; the condition is constant, so production builds drop it.
 const ViewAsBar =
   process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_DEV_VIEW_AS === "1"
-    ? dynamic(() => import("@/components/dev/view-as-bar").then((m) => m.ViewAsBar), { ssr: false })
+    ? dynamic(() => import("@/components/layout/view-as-bar").then((m) => m.ViewAsBar), { ssr: false })
     : null;
 
 export function AppShell({ children }: { children: React.ReactNode }) {

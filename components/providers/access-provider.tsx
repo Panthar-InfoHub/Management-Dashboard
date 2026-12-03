@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { getMyAccessAction } from "@/lib/actions/me.actions";
+import { getMyAccessAction } from "@/features/access/me-actions";
 
 export type MyAccess = Awaited<ReturnType<typeof getMyAccessAction>>;
 

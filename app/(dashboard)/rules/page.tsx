@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { CalendarCheck, Clock, Home, LogIn, Plane, type LucideIcon } from "lucide-react";
-import { getDefaultOffice } from "@/lib/attendance/settings";
-import { to12h } from "@/lib/attendance/rules";
+import { getDefaultOffice } from "@/features/attendance/settings";
+import { to12h } from "@/features/attendance/rules";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // For employees: what to do, in plain words. No settings, no edge cases.

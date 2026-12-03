@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
-import { getDefaultOffice, getLeaveTypes } from "@/lib/attendance/settings";
+import { getDefaultOffice, getLeaveTypes } from "@/features/attendance/settings";
 import { redirect } from "next/navigation";
-import { SettingsClient } from "@/components/settings/settings-client";
-import { listAccessPresetsAction } from "@/lib/actions/access.actions";
-import { isAdminRole } from "@/lib/access";
+import { SettingsClient } from "@/app/(dashboard)/settings/settings-client";
+import { listAccessPresetsAction } from "@/features/access/actions";
+import { isAdminRole } from "@/features/access/roles";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function SettingsPage() {

@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
-import { getInbox } from "@/lib/leave/queries";
-import { ApprovalsInbox } from "@/components/leave/approvals-inbox";
+import { getInbox } from "@/features/leave/queries";
+import { ApprovalsInbox } from "@/features/leave/components/approvals-inbox";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ApprovalsPage() {

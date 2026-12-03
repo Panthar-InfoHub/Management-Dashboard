@@ -7,7 +7,7 @@ import { UserError } from "@/lib/errors";
 import { connection } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
-import { hasPermission, type Permission } from "@/lib/permissions";
+import { hasPermission, type Permission } from "@/features/access/permissions";
 import type { Employee } from "@/lib/generated/prisma";
 
 export type AuthEmployee = Pick<
@@ -16,7 +16,7 @@ export type AuthEmployee = Pick<
 >;
 
 import { cache } from "react";
-import { VIEW_AS_ENABLED, getViewAsEmployee } from "@/lib/dev/view-as";
+import { VIEW_AS_ENABLED, getViewAsEmployee } from "@/lib/dev-view-as";
 
 /**
  * Resolve the current Clerk session → our Employee record.
@@ -97,7 +97,7 @@ async function resolveSignedInEmployee(): Promise<AuthEmployee> {
 /**
  * Resolve the current Clerk session → our Employee record.
  * Call this at the top of every Server Action / API route.
- * In local development only, "View as" (lib/dev/view-as.ts) swaps in another
+ * In local development only, "View as" (lib/dev-view-as.ts) swaps in another
  * employee so every role can be tested with one login.
  */
 export const getCurrentEmployee = cache(async (): Promise<AuthEmployee> => {

@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { checkPermission } from "@/lib/auth";
-import { getCalendarDays } from "@/lib/attendance/settings";
-import { todayKey } from "@/lib/attendance/calendar";
-import { CalendarManager } from "@/components/calendar/calendar-manager";
+import { getCalendarDays } from "@/features/attendance/settings";
+import { todayKey } from "@/features/attendance/calendar";
+import { CalendarManager } from "@/features/attendance/components/calendar-manager";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CalendarPage() {

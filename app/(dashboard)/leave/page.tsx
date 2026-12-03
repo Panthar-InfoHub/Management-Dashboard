@@ -2,9 +2,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { Plane } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
-import { getMyLeave } from "@/lib/leave/queries";
-import { RequestDialog } from "@/components/leave/request-dialog";
-import { MyRequests } from "@/components/leave/my-requests";
+import { getMyLeave } from "@/features/leave/queries";
+import { RequestDialog } from "@/features/leave/components/request-dialog";
+import { MyRequests } from "@/features/leave/components/my-requests";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 

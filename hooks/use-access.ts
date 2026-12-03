@@ -1,8 +1,8 @@
 "use client";
 
 import { useAccessContext } from "@/components/providers/access-provider";
-import { isAdminRole } from "@/lib/access";
-import type { Permission } from "@/lib/permission-list";
+import { isAdminRole } from "@/features/access/roles";
+import type { Permission } from "@/features/access/permission-list";
 
 /**
  * The signed-in person's role and company-wide permissions, read from the

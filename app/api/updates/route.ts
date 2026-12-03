@@ -15,9 +15,9 @@
 //   404 unknown person · 422 not allowed (e.g. no attendance that day)
 import { NextResponse } from "next/server";
 import { UserError } from "@/lib/errors";
-import { checkApiKey, readJsonObject, resolveEmployee } from "@/lib/api/key-auth";
-import { UPDATE_MAX_LENGTH, UPDATE_MAX_TASKS, todayFor } from "@/lib/updates/queries";
-import { saveDailyUpdate } from "@/lib/updates/save";
+import { checkApiKey, readJsonObject, resolveEmployee } from "@/lib/api-key-auth";
+import { UPDATE_MAX_LENGTH, UPDATE_MAX_TASKS, todayFor } from "@/features/updates/queries";
+import { saveDailyUpdate } from "@/features/updates/save";
 
 export async function POST(request: Request) {
   const denied = checkApiKey(request);

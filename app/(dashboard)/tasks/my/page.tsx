@@ -1,12 +1,12 @@
-import { STATUS_META, StatusIcon } from "@/components/tasks/task-icons";
+import { STATUS_META, StatusIcon } from "@/features/tasks/components/task-icons";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { LayoutGrid, Plus } from "lucide-react";
-import { getMyTasks } from "@/lib/queries/task.queries";
-import { todayKey } from "@/lib/attendance/calendar";
-import { DUE_BUCKETS, dueBucket, type DueBucket } from "@/lib/tasks/my-tasks";
-import { taskKey } from "@/lib/tasks/keys";
+import { getMyTasks } from "@/features/tasks/queries";
+import { todayKey } from "@/features/attendance/calendar";
+import { DUE_BUCKETS, dueBucket, type DueBucket } from "@/features/tasks/my-tasks";
+import { taskKey } from "@/features/tasks/keys";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
-import { getTaskFormOptions } from "@/lib/tasks/assignees";
+import { getTaskFormOptions } from "@/features/tasks/assignees";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
-import { NewTaskForm } from "@/components/tasks/new-task-form";
+import { NewTaskForm } from "@/features/tasks/components/new-task-form";
 import { notFound } from "next/navigation";
 
 export default async function EditTaskPage({ params }: { params: Promise<{ id: string }> }) {

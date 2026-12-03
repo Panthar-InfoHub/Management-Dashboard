@@ -4,24 +4,24 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Plus } from "lucide-react";
 import { getCurrentEmployee, type AuthEmployee } from "@/lib/auth";
-import { tracksAttendance } from "@/lib/access";
-import { getMyToday, getTodayBoard } from "@/lib/attendance/queries";
-import { minutesOfDay } from "@/lib/attendance/calendar";
-import { getAnnouncements } from "@/lib/queries/announcement.queries";
+import { tracksAttendance } from "@/features/access/roles";
+import { getMyToday, getTodayBoard } from "@/features/attendance/queries";
+import { minutesOfDay } from "@/features/attendance/calendar";
+import { getAnnouncements } from "@/features/announcements/queries";
 import {
   getAttentionTasks, getKpis, getPendingApprovals, getProjectHealth, getStageBreakdown, getThroughput, getWorkload, isOrgView,
-} from "@/lib/queries/dashboard.queries";
+} from "@/features/dashboard/queries";
 import { Button } from "@/components/ui/button";
 import { Panel, PageHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BlockBoundary } from "@/components/ui/block-boundary";
-import { ClockCard } from "@/components/attendance/clock-card";
-import { AnnouncementCard } from "@/components/announcements/announcement-card";
-import { KpiStrip } from "@/components/dashboard/kpi-strip";
-import { AttentionList, ProjectHealthList, StageBreakdown, StatList, WorkloadBars } from "@/components/dashboard/dashboard-blocks";
+import { ClockCard } from "@/features/attendance/components/clock-card";
+import { AnnouncementCard } from "@/features/announcements/components/announcement-card";
+import { KpiStrip } from "@/features/dashboard/components/kpi-strip";
+import { AttentionList, ProjectHealthList, StageBreakdown, StatList, WorkloadBars } from "@/features/dashboard/components/dashboard-blocks";
 
 // recharts is only needed for the throughput chart; keep it in its own chunk.
-const ThroughputPanel = dynamic(() => import("@/components/dashboard/throughput-chart").then((m) => m.ThroughputPanel), {
+const ThroughputPanel = dynamic(() => import("@/features/dashboard/components/throughput-chart").then((m) => m.ThroughputPanel), {
   loading: () => <Skeleton className="h-[392px] w-full rounded-xl lg:col-span-2" />,
 });
 

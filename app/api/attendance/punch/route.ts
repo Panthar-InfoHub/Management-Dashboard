@@ -1,11 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { UserError } from "@/lib/errors";
-import { checkApiKey, readJsonObject, resolveEmployee } from "@/lib/api/key-auth";
-import { todayKey } from "@/lib/attendance/calendar";
-import { extractPunchPoint, parsePunchAction, parsePunchTimestamp } from "@/lib/attendance/punch";
-import { getOfficeFor } from "@/lib/attendance/queries";
-import { findOpenSessionOnDate, recordClockIn, recordClockOut } from "@/lib/attendance/service";
+import { checkApiKey, readJsonObject, resolveEmployee } from "@/lib/api-key-auth";
+import { todayKey } from "@/features/attendance/calendar";
+import { extractPunchPoint, parsePunchAction, parsePunchTimestamp } from "@/features/attendance/punch";
+import { getOfficeFor } from "@/features/attendance/queries";
+import { findOpenSessionOnDate, recordClockIn, recordClockOut } from "@/features/attendance/service";
 
 export async function POST(request: Request) {
   const denied = checkApiKey(request);

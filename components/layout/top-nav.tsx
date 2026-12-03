@@ -19,7 +19,7 @@ import {
   Menu, CheckCheck
 } from "lucide-react";
 import { Suspense, useEffect, useState, useTransition, useSyncExternalStore } from "react";
-import { getRecentNotificationsAction, markAllNotificationsAsReadAction } from "@/lib/actions/notification.actions";
+import { getRecentNotificationsAction, markAllNotificationsAsReadAction } from "@/features/notifications/actions";
 import { formatDistanceToNow } from "date-fns";
 import { Sidebar } from "./sidebar";
 import { cn } from "@/lib/utils";

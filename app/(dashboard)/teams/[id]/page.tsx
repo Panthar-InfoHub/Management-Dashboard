@@ -1,10 +1,10 @@
 import { connection } from "next/server";
-import { getTeamById, getTeamRecentTasks } from "@/lib/queries/team.queries";
-import { getEmployees } from "@/lib/queries/employee.queries";
+import { getTeamById, getTeamRecentTasks } from "@/features/teams/queries";
+import { getEmployees } from "@/features/employees/queries";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
-import { TeamDetailClient } from "@/components/teams/team-detail-client";
+import { TeamDetailClient } from "@/features/teams/components/team-detail-client";
 
 export default async function TeamDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

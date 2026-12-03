@@ -5,10 +5,10 @@
 // everyone's updates (update:view-all).
 import ExcelJS from "exceljs";
 import { getCurrentEmployee } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
-import { getTeamMonth } from "@/lib/attendance/queries";
-import { fromDateKey, WEEKDAYS } from "@/lib/attendance/calendar";
-import { ATTENDANCE_STATUS_LABELS, type AttendanceStatusValue, to12h } from "@/lib/attendance/rules";
+import { hasPermission } from "@/features/access/permissions";
+import { getTeamMonth } from "@/features/attendance/queries";
+import { fromDateKey, WEEKDAYS } from "@/features/attendance/calendar";
+import { ATTENDANCE_STATUS_LABELS, type AttendanceStatusValue, to12h } from "@/features/attendance/rules";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 

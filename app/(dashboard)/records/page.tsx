@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { checkPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { RecordsClient } from "@/components/records/records-client";
+import { RecordsClient } from "@/features/employees/components/records-client";
 import { db } from "@/lib/db";
 import { Skeleton } from "@/components/ui/skeleton";
 

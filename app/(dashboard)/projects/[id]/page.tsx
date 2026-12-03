@@ -1,9 +1,9 @@
-import { getProjectById } from "@/lib/queries/project.queries";
-import { getEmployees } from "@/lib/queries/employee.queries";
+import { getProjectById } from "@/features/projects/queries";
+import { getEmployees } from "@/features/employees/queries";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
-import { getTeams } from "@/lib/queries/team.queries";
+import { getTeams } from "@/features/teams/queries";
 import { notFound } from "next/navigation";
-import { ProjectDetailClient } from "@/components/projects/project-detail-client";
+import { ProjectDetailClient } from "@/features/projects/components/project-detail-client";
 
 export default async function ProjectDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);

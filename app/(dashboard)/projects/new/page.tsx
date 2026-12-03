@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
-import { NewProjectForm } from "@/components/projects/new-project-form";
+import { NewProjectForm } from "@/features/projects/components/new-project-form";
 
 export default async function NewProjectPage() {
   await requireAuth("project:create");

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { triggerClass } from "@/components/ui/date-picker";
 import { cn } from "@/lib/utils";
-import { to12h } from "@/lib/attendance/rules";
+import { to12h } from "@/features/attendance/rules";
 
 // A time field: a button showing "10:15 AM" that opens a wheel picker,
 // Hour · Minute · AM/PM, with Now, Clear and Done. Value is "HH:mm" (24-hour).

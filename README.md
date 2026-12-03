@@ -4,13 +4,37 @@ Single-org operations, project/task management, HR records, attendance, leave, a
 
 ---
 
+## Project Structure
+
+Code is organised by feature. Everything about one area of the app lives in one folder.
+
+```
+app/                 Routes only: pages, layouts, API routes. Pages import from features/.
+features/<feature>/  One folder per feature:
+  actions.ts           Server Actions ("use server"): what buttons and forms call
+  queries.ts           Database reads for pages
+  rules.ts             Pure logic, safe on the client (where the feature has rules)
+  *.ts                 Other feature logic, named for what it does (e.g. tasks/keys.ts)
+  components/          UI used only by this feature
+components/
+  ui/                  Shared building blocks (shadcn)
+  layout/, providers/  App shell: navigation, theme, access, offline
+lib/                 Shared infrastructure: db, auth, errors, utils, audit, email, cache tags
+```
+
+Features: `access`, `announcements`, `attendance`, `audit`, `dashboard`, `employees`, `leave` (leave and every request kind), `notifications`, `projects`, `tasks`, `teams`, `updates` (daily updates).
+
+A feature may import another feature's files (e.g. tasks uses `features/access/permissions`). Code needed by most features belongs in `lib/`.
+
+---
+
 ## Tech Stack
 
 - **Framework:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`)
 - **Language & UI:** TypeScript, React 19, Tailwind CSS v4, Radix UI (`shadcn`), Lucide Icons, Recharts, Leaflet
 - **Database:** PostgreSQL via Prisma ORM (`@prisma/adapter-neon`)
 - **Auth:** Clerk (`@clerk/nextjs`) with invite-only onboarding
-- **Exports & Tests:** ExcelJS (`.xlsx`), `tsx --test` (`node:test`)
+- **Exports:** ExcelJS (`.xlsx`)
 
 ---
 
@@ -113,7 +137,7 @@ Single-org operations, project/task management, HR records, attendance, leave, a
 
 - **Project-Scoped Permissions:** `task:create`, `task:update`, `task:delete`, `task:assign`, `project:update` can be granted for a single project (`projectId` set) instead of globally.
 - **Lead Contextual Privileges:** A Project Lead (or the Lead of the Team owning that project) automatically gets those 5 project-scoped powers for that project.
-- **Hierarchy & Self-Protection Rules (`lib/access.ts`):**
+- **Hierarchy & Self-Protection Rules (`features/access/roles.ts`):**
   - `canActOnEmployee(actorRole, targetRole)`: Anyone with the right permission can act on a `MEMBER`; **only `SUPER_ADMIN`** can act on an `ADMIN` or `SUPER_ADMIN`.
   - Users **cannot** change their own role, access presets/grants, `flexibleWfh`, attendance edits, leave balance adjustments, or approve/review their own requests.
 
@@ -152,7 +176,7 @@ Single-org operations, project/task management, HR records, attendance, leave, a
 
 ### Teams & Projects
 - **Team Lead:** Always remains a member of the team (`manageTeamMembersAction` keeps `leadId` in `memberships`; updating `leadId` upserts membership). Teams with existing projects cannot be deleted.
-- **Project Keys (`lib/tasks/keys.ts`):** `2–6` uppercase alphanumeric characters starting with a letter (e.g., `JNV`), auto-suggested from project name if omitted. Changing a project's key updates how all its task IDs display (`<KEY>-<number>`).
+- **Project Keys (`features/tasks/keys.ts`):** `2–6` uppercase alphanumeric characters starting with a letter (e.g., `JNV`), auto-suggested from project name if omitted. Changing a project's key updates how all its task IDs display (`<KEY>-<number>`).
 - **Project Progress:** Computed dynamically as `completedTasks / totalTasks` (excluding `CANCELLED`).
 
 ### Tasks, Subtasks & Blockers
@@ -287,7 +311,6 @@ See [`.env.example`](.env.example):
 npm install          # Install dependencies & generate Prisma client (postinstall)
 npm run dev          # Start Next.js dev server (Turbopack)
 npm run build        # prisma generate && prisma migrate deploy && next build
-npm run test         # Run unit tests (tsx --test tests/*.test.ts)
 npm run lint         # Run ESLint
 npm run db:studio    # Open Prisma Studio
 ```

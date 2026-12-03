@@ -3,9 +3,9 @@
 import ExcelJS from "exceljs";
 import { db } from "@/lib/db";
 import { getCurrentEmployee } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
-import { fromDateKey, toDateKey } from "@/lib/attendance/calendar";
-import { getBalances } from "@/lib/leave/queries";
+import { hasPermission } from "@/features/access/permissions";
+import { fromDateKey, toDateKey } from "@/features/attendance/calendar";
+import { getBalances } from "@/features/leave/queries";
 import { audit } from "@/lib/audit";
 
 export async function GET(request: Request) {

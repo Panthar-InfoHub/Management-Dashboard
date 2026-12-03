@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getTeams } from "@/lib/queries/team.queries";
-import { TeamsClient } from "@/components/teams/teams-client";
+import { getTeams } from "@/features/teams/queries";
+import { TeamsClient } from "@/features/teams/components/teams-client";
 import { checkPermission, getCurrentEmployee } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { TeamsBodySkeleton } from "./skeleton";

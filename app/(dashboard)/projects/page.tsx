@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getProjectsList } from "@/lib/queries/project.queries";
-import { ProjectsClient } from "@/components/projects/projects-client";
+import { getProjectsList } from "@/features/projects/queries";
+import { ProjectsClient } from "@/features/projects/components/projects-client";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ProjectsBodySkeleton } from "./skeleton";

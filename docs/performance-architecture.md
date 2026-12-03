@@ -24,7 +24,7 @@ prerendered at build time, and per-user data streams in behind `<Suspense>`.
   `"use cache"` + `cacheTag` + `cacheLife`. Today: role names and role permissions
   (tag `roles`).
 - Every Server Action that changes cached data calls `updateTag(CACHE_TAGS.x)`
-  (`lib/cache/tags.ts`). Role actions already do.
+  (`lib/cache-tags.ts`). Role actions already do.
 - Per-user and live data (tasks, notifications, dashboard) is not cached.
 
 ## Mutations
