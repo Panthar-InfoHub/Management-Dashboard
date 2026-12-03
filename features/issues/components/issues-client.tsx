@@ -43,7 +43,8 @@ function Assignees({ people }: { people: IssueRow["assignees"] }) {
   );
 }
 
-export function IssuesClient({ page, settings }: { page: TrackerPage; settings: TrackerFormData | null }) {
+/** `focusIssueId` (from ?issue=, e.g. a notification or a daily update) opens that issue. */
+export function IssuesClient({ page, settings, focusIssueId }: { page: TrackerPage; settings: TrackerFormData | null; focusIssueId?: string | null }) {
   const { tracker, people, canManage, meId, nowMs } = page;
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -57,7 +58,17 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
   const [showClosed, setShowClosed] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(focusIssueId ?? null);
+  // A link to another issue while this page is kept in the background.
+  const [seenFocus, setSeenFocus] = useState(focusIssueId);
+  if (focusIssueId !== seenFocus) {
+    setSeenFocus(focusIssueId);
+    if (focusIssueId) setOpenId(focusIssueId);
+  }
+  const closeIssue = () => {
+    setOpenId(null);
+    if (focusIssueId) router.replace(`/issues/${tracker.id}`, { scroll: false });
+  };
   // Board drag and drop: the card being dragged, the column it's over, and a
   // drop onto Closed waiting for its note.
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -242,7 +253,7 @@ export function IssuesClient({ page, settings }: { page: TrackerPage; settings: 
           trackerKey={tracker.key}
           people={people}
           canDelete={canManage || openIssue.reporter.id === meId}
-          onClose={() => setOpenId(null)}
+          onClose={closeIssue}
           onStatus={changeStatus}
         />
       )}

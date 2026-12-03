@@ -5,11 +5,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getTrackerFormOptions, getTrackerPage } from "@/features/issues/queries";
 import { IssuesClient } from "@/features/issues/components/issues-client";
 
-export default function TrackerPage({ params }: { params: Promise<{ id: string }> }) {
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ issue?: string }> };
+
+export default function TrackerPage({ params, searchParams }: Props) {
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <Suspense fallback={<TrackerSkeleton />}>
-        <TrackerBody params={params} />
+        <TrackerBody params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
@@ -25,12 +27,12 @@ function TrackerSkeleton() {
   );
 }
 
-async function TrackerBody({ params }: { params: Promise<{ id: string }> }) {
+async function TrackerBody({ params, searchParams }: Props) {
   await connection();
-  const { id } = await params;
+  const [{ id }, { issue }] = await Promise.all([params, searchParams]);
   const page = await getTrackerPage(id);
   if (!page) notFound();
   // Settings (teams and people to choose from) only for those who can change them.
   const settings = page.canManage ? await getTrackerFormOptions() : null;
-  return <IssuesClient page={page} settings={settings} />;
+  return <IssuesClient page={page} settings={settings} focusIssueId={typeof issue === "string" ? issue : null} />;
 }

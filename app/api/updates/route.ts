@@ -8,6 +8,7 @@
 //   date      "YYYY-MM-DD", optional: the day (default: today, office time)
 //   taskIds   string[], optional: tasks to link (must be assigned to them);
 //             replaces the current links. Leave it out to keep them.
+//   issueIds  string[], optional: issues to link, the same way.
 //
 // Same rules as the app: only for a day they worked (clocked in, not Absent).
 // Sending again for the same person and day overwrites the update.
@@ -16,7 +17,7 @@
 import { NextResponse } from "next/server";
 import { UserError } from "@/lib/errors";
 import { checkApiKey, readJsonObject, resolveEmployee } from "@/lib/api-key-auth";
-import { UPDATE_MAX_LENGTH, UPDATE_MAX_TASKS, todayFor } from "@/features/updates/queries";
+import { UPDATE_MAX_ISSUES, UPDATE_MAX_LENGTH, UPDATE_MAX_TASKS, todayFor } from "@/features/updates/queries";
 import { saveDailyUpdate } from "@/features/updates/save";
 
 export async function POST(request: Request) {
@@ -39,6 +40,9 @@ export async function POST(request: Request) {
   if (body.taskIds !== undefined && body.taskIds !== null && (!Array.isArray(body.taskIds) || body.taskIds.some((id) => typeof id !== "string") || body.taskIds.length > UPDATE_MAX_TASKS)) {
     return NextResponse.json({ error: `taskIds must be a list of at most ${UPDATE_MAX_TASKS} task IDs.` }, { status: 400 });
   }
+  if (body.issueIds !== undefined && body.issueIds !== null && (!Array.isArray(body.issueIds) || body.issueIds.some((id) => typeof id !== "string") || body.issueIds.length > UPDATE_MAX_ISSUES)) {
+    return NextResponse.json({ error: `issueIds must be a list of at most ${UPDATE_MAX_ISSUES} issue IDs.` }, { status: 400 });
+  }
 
   const resolved = await resolveEmployee(body, "Super Admins don't add daily updates.");
   if ("error" in resolved) return resolved.error;
@@ -46,9 +50,9 @@ export async function POST(request: Request) {
   const dateKey = typeof body.date === "string" ? body.date : await todayFor(employee.id);
 
   try {
-    const saved = await saveDailyUpdate({ employee, dateKey, body: body.message, taskIds: body.taskIds, source: "api" });
+    const saved = await saveDailyUpdate({ employee, dateKey, body: body.message, taskIds: body.taskIds, issueIds: body.issueIds, source: "api" });
     return NextResponse.json(
-      { success: true, created: saved.created, updateId: saved.id, employeeId: employee.id, date: dateKey, taskIds: saved.taskIds, updatedAt: saved.updatedAt.toISOString() },
+      { success: true, created: saved.created, updateId: saved.id, employeeId: employee.id, date: dateKey, taskIds: saved.taskIds, issueIds: saved.issueIds, updatedAt: saved.updatedAt.toISOString() },
       { status: saved.created ? 201 : 200 },
     );
   } catch (err) {

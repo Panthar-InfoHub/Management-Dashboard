@@ -22,6 +22,7 @@ const DAY_MS = 86_400_000;
 
 export const UPDATE_MAX_LENGTH = 4000;
 export const UPDATE_MAX_TASKS = 20;
+export const UPDATE_MAX_ISSUES = 20;
 /** Days per page of the feed. */
 export const FEED_PAGE_DAYS = 10;
 
@@ -36,6 +37,21 @@ export function presentTask(t: TaskRow) {
   return { id: t.id, key: taskKey(t), title: t.title, status: t.status, project: t.project?.name ?? "General" };
 }
 export type UpdateTask = ReturnType<typeof presentTask>;
+
+export const issueSelect = {
+  id: true, number: true, title: true, status: true, trackerId: true,
+  tracker: { select: { key: true, name: true } },
+} as const;
+
+type IssueRow = { id: string; number: number; title: string; status: string; trackerId: string; tracker: { key: string; name: string } };
+
+export function presentIssue(i: IssueRow) {
+  return { id: i.id, key: `${i.tracker.key}-${i.number}`, title: i.title, status: i.status, tracker: i.tracker.name, href: `/issues/${i.trackerId}?issue=${i.id}` };
+}
+export type UpdateIssue = ReturnType<typeof presentIssue>;
+
+/** Linked tasks and issues, as read for every update shown. */
+export const linksSelect = { tasks: { select: taskSelect }, issues: { select: issueSelect } } as const;
 
 function shortDate(key: string) {
   return fromDateKey(key).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -95,11 +111,11 @@ export async function getUpdateForm(employee: Pick<AuthEmployee, "id" | "role">,
   // weeks; plus anything already linked.
   const since = new Date(fromDateKey(date).getTime() - 14 * DAY_MS);
 
-  const [eligible, update, options] = await Promise.all([
+  const [eligible, update, options, issueOptions] = await Promise.all([
     canPostOn(employee, date),
     db.dailyUpdate.findUnique({
       where: { employeeId_date: { employeeId: employee.id, date: fromDateKey(date) } },
-      select: { body: true, updatedAt: true, tasks: { select: taskSelect } },
+      select: { body: true, updatedAt: true, ...linksSelect },
     }),
     db.task.findMany({
       where: {
@@ -110,16 +126,29 @@ export async function getUpdateForm(employee: Pick<AuthEmployee, "id" | "role">,
       orderBy: [{ updatedAt: "desc" }],
       take: 150,
     }),
+    // Issues the same way: assigned to them, open or closed in the last two weeks.
+    db.issue.findMany({
+      where: {
+        assignees: { some: { id: employee.id } },
+        OR: [{ status: { notIn: ["CLOSED", "WONT_FIX"] } }, { updatedAt: { gte: since } }],
+      },
+      select: issueSelect,
+      orderBy: [{ updatedAt: "desc" }],
+      take: 150,
+    }),
   ]);
   const linked = update?.tasks ?? [];
   const optionIds = new Set(options.map((t) => t.id));
+  const linkedIssues = update?.issues ?? [];
+  const issueOptionIds = new Set(issueOptions.map((i) => i.id));
 
   return {
     dateKey: date,
     today,
     eligible,
-    update: update ? { body: update.body, updatedAt: update.updatedAt.toISOString(), taskIds: linked.map((t) => t.id) } : null,
+    update: update ? { body: update.body, updatedAt: update.updatedAt.toISOString(), taskIds: linked.map((t) => t.id), issueIds: linkedIssues.map((i) => i.id) } : null,
     taskOptions: [...linked.filter((t) => !optionIds.has(t.id)), ...options].map(presentTask),
+    issueOptions: [...linkedIssues.filter((i) => !issueOptionIds.has(i.id)), ...issueOptions].map(presentIssue),
   };
 }
 export type UpdateFormData = Awaited<ReturnType<typeof getUpdateForm>>;
@@ -202,7 +231,7 @@ export async function getUpdatesFeed(viewer: AuthEmployee, input: { start?: stri
       : db.attendance.findMany({ where: { date: range, checkInAt: { not: null }, status: { not: "ABSENT" }, employee: inScope }, select: { employeeId: true, date: true } }),
     db.dailyUpdate.findMany({
       where: { date: range, employee: inScope, ...(projectId ? { tasks: { some: { projectId } } } : {}) },
-      select: { id: true, employeeId: true, date: true, body: true, updatedAt: true, tasks: { select: taskSelect } },
+      select: { id: true, employeeId: true, date: true, body: true, updatedAt: true, ...linksSelect },
     }),
     // Anything older, so the feed knows whether to offer Load More.
     (projectId
@@ -235,7 +264,7 @@ export async function getUpdatesFeed(viewer: AuthEmployee, input: { start?: stri
     if (dayUpdates.length === 0 && missing.length === 0 && dateKey !== today) return [];
     return [{
       dateKey,
-      updates: dayUpdates.map((u) => ({ id: u.id, person: byId.get(u.employeeId)!, body: u.body, updatedAt: u.updatedAt.toISOString(), tasks: u.tasks.map(presentTask) })),
+      updates: dayUpdates.map((u) => ({ id: u.id, person: byId.get(u.employeeId)!, body: u.body, updatedAt: u.updatedAt.toISOString(), tasks: u.tasks.map(presentTask), issues: u.issues.map(presentIssue) })),
       missing: missing.map((id) => byId.get(id)!),
       workedCount: workers.size,
       addedCount: dayUpdates.filter((u) => workers.has(u.employeeId)).length,
@@ -275,7 +304,7 @@ export async function getPersonUpdates(viewer: AuthEmployee, personId: string, m
     db.dailyUpdate.findMany({
       where: { employeeId: personId, date: { gte: from, lte: to } },
       orderBy: { date: "desc" },
-      select: { id: true, date: true, body: true, updatedAt: true, tasks: { select: taskSelect } },
+      select: { id: true, date: true, body: true, updatedAt: true, ...linksSelect },
     }),
     db.attendance.count({ where: { employeeId: personId, date: { gte: from, lte: to }, checkInAt: { not: null }, status: { not: "ABSENT" } } }),
   ]);
@@ -286,6 +315,6 @@ export async function getPersonUpdates(viewer: AuthEmployee, personId: string, m
     currentMonth,
     today,
     workedDays,
-    updates: updates.map((u) => ({ id: u.id, dateKey: toDateKey(u.date), body: u.body, updatedAt: u.updatedAt.toISOString(), tasks: u.tasks.map(presentTask) })),
+    updates: updates.map((u) => ({ id: u.id, dateKey: toDateKey(u.date), body: u.body, updatedAt: u.updatedAt.toISOString(), tasks: u.tasks.map(presentTask), issues: u.issues.map(presentIssue) })),
   };
 }

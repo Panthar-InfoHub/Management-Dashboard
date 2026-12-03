@@ -78,8 +78,9 @@ async function FeedView({ viewer, params }: { viewer: AuthEmployee; params: Para
 }
 
 async function MineView({ viewer, params }: { viewer: AuthEmployee; params: Params }) {
-  const [form, history] = await Promise.all([getUpdateForm(viewer, params.date), getPersonUpdates(viewer, viewer.id, params.month)]);
-  return <MyUpdates key={form.dateKey} form={form} history={history} />;
+  const [today, history] = await Promise.all([getUpdateForm(viewer), getPersonUpdates(viewer, viewer.id, params.month)]);
+  const openDate = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) && params.date <= today.today ? params.date : null;
+  return <MyUpdates today={today} history={history} openDate={openDate} />;
 }
 
 async function PersonHistory({ viewer, personId, month }: { viewer: AuthEmployee; personId: string; month?: string }) {
@@ -103,7 +104,7 @@ async function PersonHistory({ viewer, personId, month }: { viewer: AuthEmployee
       ) : (
         <div className="space-y-3">
           {history.updates.map((u) => (
-            <UpdateCard key={u.id} header={<h3 className="text-sm font-medium">{formatUpdateDay(u.dateKey)}</h3>} body={u.body} tasks={u.tasks} updatedAt={u.updatedAt} />
+            <UpdateCard key={u.id} header={<h3 className="text-sm font-medium">{formatUpdateDay(u.dateKey)}</h3>} body={u.body} tasks={u.tasks} issues={u.issues} updatedAt={u.updatedAt} />
           ))}
         </div>
       )}

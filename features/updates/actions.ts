@@ -23,10 +23,10 @@ export async function loadUpdatesFeedAction(input: { start: string; teamId?: str
   return { days: feed.days, nextStart: feed.nextStart };
 }
 
-/** Add or replace your update for a day you worked. Linked tasks must be assigned to you. */
-export async function saveDailyUpdateAction(input: { date: string; body: string; taskIds: string[] }) {
+/** Add or replace your update for a day you worked. Linked tasks and issues must be assigned to you. */
+export async function saveDailyUpdateAction(input: { date: string; body: string; taskIds: string[]; issueIds: string[] }) {
   const employee = await getCurrentEmployee();
-  const saved = await saveDailyUpdate({ employee, dateKey: input.date, body: input.body, taskIds: input.taskIds ?? [], source: "app" });
+  const saved = await saveDailyUpdate({ employee, dateKey: input.date, body: input.body, taskIds: input.taskIds ?? [], issueIds: input.issueIds ?? [], source: "app" });
   return { success: true, created: saved.created };
 }
 

@@ -139,7 +139,7 @@ function FeedDaySection({ day, today, projectFilter, personHref }: { day: FeedDa
       )}
 
       {day.updates.map((u) => (
-        <UpdateCard key={u.id} header={<PersonHeader person={u.person} href={personHref(u.person.id)} />} body={u.body} tasks={u.tasks} updatedAt={u.updatedAt} />
+        <UpdateCard key={u.id} header={<PersonHeader person={u.person} href={personHref(u.person.id)} />} body={u.body} tasks={u.tasks} issues={u.issues} updatedAt={u.updatedAt} />
       ))}
 
       {day.missing.length > 0 && (

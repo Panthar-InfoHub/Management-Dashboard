@@ -172,7 +172,7 @@ export function ClockCard({ today }: { today: Today }) {
         </DialogContent>
       </Dialog>
 
-      <UpdateDialog open={updateOpen} onOpenChange={setUpdateOpen} dateKey={today.dateKey} />
+      <UpdateDialog open={updateOpen} onOpenChange={setUpdateOpen} dateKey={today.dateKey} afterClockOut />
 
       {fullDayLeave && !isIn ? null : isIn ? (
         <ConfirmAction

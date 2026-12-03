@@ -686,7 +686,7 @@ model TaskSequence {
 
 // ── Daily updates ──
 // One per person per day they worked (clocked in), editable any time. The
-// linked tasks are ones assigned to them; nothing is flagged or scored.
+// linked tasks and issues are ones assigned to them; nothing is flagged or scored.
 model DailyUpdate {
   id         String   @id @default(cuid())
   employeeId String
@@ -695,6 +695,7 @@ model DailyUpdate {
   date       DateTime @db.Date
   body       String
   tasks      Task[]   @relation("DailyUpdateTasks")
+  issues     Issue[]  @relation("DailyUpdateIssues")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -782,6 +783,8 @@ model Issue {
   /// Why it was closed or won't be fixed. Required for both.
   resolutionNote String?
   closedAt       DateTime?
+
+  dailyUpdates DailyUpdate[] @relation("DailyUpdateIssues")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
