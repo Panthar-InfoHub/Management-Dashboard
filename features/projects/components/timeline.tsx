@@ -5,8 +5,9 @@
 // fit a small screen). Used for a project's tasks and for all projects.
 // Days are India's calendar days ("YYYY-MM-DD"), the same as everywhere else.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 export type TimelineTone = "todo" | "active" | "warn" | "late" | "done";
@@ -74,6 +75,7 @@ export function Timeline({
   emptyText,
   doneLabel = "done",
   openEndLabel = "No end date",
+  peek,
 }: {
   groups: TimelineGroup[];
   /** Extra dated lines, e.g. a project's start and deadline. */
@@ -83,6 +85,8 @@ export function Timeline({
   doneLabel?: string;
   /** Shown on a row with a start but no end ("No deadline", "No due date"). */
   openEndLabel?: string;
+  /** Details shown in a modal when a row is clicked, instead of going to its page. */
+  peek?: (row: TimelineRow) => ReactNode;
 }) {
   const [zoom, setZoom] = useState<Zoom>("month");
   const [showDone, setShowDone] = useState(false);
@@ -211,8 +215,9 @@ export function Timeline({
                         {r.who && <span className="truncate text-[11px] text-muted-foreground">{r.who}</span>}
                       </div>
                       <div className="relative" style={{ width }}>
-                        <Link
-                          href={r.href}
+                        <Opener
+                          row={r}
+                          peek={peek}
                           title={`${r.title} · ${r.statusLabel} · ${openEnded ? `From ${shortDate(start)} · ${openEndLabel}` : `${r.start && r.start !== end ? `${shortDate(start)} – ` : ""}${shortDate(end)}`}`}
                           style={{ left, width: barW }}
                           className={cn(
@@ -222,7 +227,7 @@ export function Timeline({
                         >
                           {/* Progress on an open-ended bar would read against an invented length: shown as text only. */}
                           {r.progress != null && !openEnded && <span className="absolute inset-y-0 left-0 bg-foreground/15" style={{ width: `${r.progress}%` }} />}
-                        </Link>
+                        </Opener>
                         {/* The label sits after the bar. An open-ended bar has no end, so it goes inside, from today
                             on: the chart opens scrolled to today, so it's in view. */}
                         <span style={{ left: openEnded ? Math.max(left, x(today) + px) + 8 : left + barW + 6 }} className={cn("pointer-events-none absolute top-3 text-[11px] font-medium whitespace-nowrap", LABEL[r.tone])}>
@@ -239,7 +244,7 @@ export function Timeline({
       )}
 
       {/* Phones: the same items by week */}
-      <Agenda rows={shown.flatMap((g) => g.rows)} today={today} openEndLabel={openEndLabel} />
+      <Agenda rows={shown.flatMap((g) => g.rows)} today={today} openEndLabel={openEndLabel} peek={peek} />
 
       {undated.length > 0 && (
         <div className="rounded-lg border border-dashed border-border px-3 py-2.5">
@@ -257,7 +262,7 @@ export function Timeline({
 
 /** Phones: by when it ends (due date or deadline), most urgent first. No indent for
  *  subtasks here: sorted by date, one may not sit under its main task. */
-function Agenda({ rows, today, openEndLabel }: { rows: TimelineRow[]; today: string; openEndLabel: string }) {
+function Agenda({ rows, today, openEndLabel, peek }: { rows: TimelineRow[]; today: string; openEndLabel: string; peek?: (row: TimelineRow) => ReactNode }) {
   const weekEnd = addDays(today, 6 - ((new Date(toMs(today)).getUTCDay() + 6) % 7)); // this Sunday
   const buckets: { id: string; label: string; rows: TimelineRow[] }[] = [
     { id: "late", label: "Overdue", rows: [] },
@@ -280,7 +285,7 @@ function Agenda({ rows, today, openEndLabel }: { rows: TimelineRow[]; today: str
           <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
             {b.rows.map((r) => (
               <li key={r.id} className="px-3 py-2.5">
-                <Link href={r.href} className="block text-sm font-medium">{r.code && <span className="mr-1.5 font-mono text-[11px] font-normal text-muted-foreground">{r.code}</span>}{r.title}</Link>
+                <Opener row={r} peek={peek} className="block w-full text-left text-sm font-medium">{r.code && <span className="mr-1.5 font-mono text-[11px] font-normal text-muted-foreground">{r.code}</span>}{r.title}</Opener>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   <span className={cn("font-medium", LABEL[r.tone])}>{r.statusLabel}{r.progress != null ? ` · ${r.progress}%` : ""}</span>
                   {" · "}{!r.end ? `From ${shortDate(r.start!)}` : r.start && r.start !== r.end ? `${shortDate(r.start)} – ${shortDate(r.end)}` : `Due ${shortDate(r.end)}`}
@@ -292,5 +297,31 @@ function Agenda({ rows, today, openEndLabel }: { rows: TimelineRow[]; today: str
         </section>
       ))}
     </div>
+  );
+}
+
+/** A row's bar or title: opens the details modal when the page gives one, else goes to the row's page. */
+function Opener({ row, peek, className, style, title, children }: {
+  row: TimelineRow; peek?: (row: TimelineRow) => ReactNode; className?: string; style?: CSSProperties; title?: string; children: ReactNode;
+}) {
+  if (!peek) return <Link href={row.href} className={className} style={style} title={title}>{children}</Link>;
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button" className={className} style={style} title={title} aria-label={`${row.title}: details`}>{children}</button>
+      </DialogTrigger>
+      <DialogContent
+        // One column that may shrink below its widest line, so long text wraps instead of spilling out.
+        className="grid-cols-[minmax(0,1fr)] sm:max-w-md"
+        // Focus the dialog, not the close button: no focus ring on open; Tab still reaches every control.
+        onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus(); }}
+      >
+        <DialogHeader>
+          <DialogTitle className="pr-8 leading-snug [overflow-wrap:anywhere]">{row.code && <span className="mr-2 font-mono text-sm font-normal text-muted-foreground">{row.code}</span>}{row.title}</DialogTitle>
+          <DialogDescription className="sr-only">Progress, deadline and the most urgent open tasks.</DialogDescription>
+        </DialogHeader>
+        {peek(row)}
+      </DialogContent>
+    </Dialog>
   );
 }

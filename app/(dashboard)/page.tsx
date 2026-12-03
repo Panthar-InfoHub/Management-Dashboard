@@ -187,17 +187,17 @@ async function Dashboard() {
       <BlockBoundary label="Attendance"><Suspense fallback={<Skeleton className="h-[84px] w-full rounded-xl" />}><Clock employee={employee} /></Suspense></BlockBoundary>
       <BlockBoundary label="Summary"><Suspense fallback={<KpiSkeleton />}><Kpis employee={employee} /></Suspense></BlockBoundary>
 
+      <div className="grid gap-4 lg:grid-cols-3">
+        <BlockBoundary label="Throughput" className="lg:col-span-2"><Suspense fallback={<Skeleton className="h-[392px] w-full rounded-xl lg:col-span-2" />}><Throughput employee={employee} /></Suspense></BlockBoundary>
+        <BlockBoundary label="Open work"><Suspense fallback={<PanelSkeleton rows={4} />}><Stages employee={employee} /></Suspense></BlockBoundary>
+      </div>
+
       {/* Each block loads on its own and streams in; a slow one never holds up the rest. */}
       <BlockBoundary label="Projects Timeline"><Suspense fallback={<PanelSkeleton rows={6} />}><Timeline /></Suspense></BlockBoundary>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <BlockBoundary label="Needs Attention"><Suspense fallback={<PanelSkeleton rows={6} />}><Attention employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Recently Done"><Suspense fallback={<PanelSkeleton rows={6} />}><RecentlyDone employee={employee} /></Suspense></BlockBoundary>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <BlockBoundary label="Throughput" className="lg:col-span-2"><Suspense fallback={<Skeleton className="h-[392px] w-full rounded-xl lg:col-span-2" />}><Throughput employee={employee} /></Suspense></BlockBoundary>
-        <BlockBoundary label="Open work"><Suspense fallback={<PanelSkeleton rows={4} />}><Stages employee={employee} /></Suspense></BlockBoundary>
       </div>
 
 

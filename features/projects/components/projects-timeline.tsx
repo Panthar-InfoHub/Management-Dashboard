@@ -4,6 +4,7 @@
 // much is done. "Behind" means less done than the time already used.
 
 
+import { ProjectGlance } from "@/features/projects/components/project-glance";
 import { Timeline, dayKey, type TimelineGroup, type TimelineRow, type TimelineTone } from "@/features/projects/components/timeline";
 
 /** What a project row needs: the Projects page list and the dashboard query both fit. */
@@ -60,5 +61,5 @@ export function ProjectsTimeline({ projects }: { projects: Project[] }) {
     .sort(([a, x], [b, y]) => (a === "none" ? 1 : b === "none" ? -1 : x.label.localeCompare(y.label)))
     .map(([id, g]) => ({ id, label: g.label, rows: g.rows.sort((r1, r2) => (r1.start ?? "").localeCompare(r2.start ?? "")) }));
 
-  return <Timeline groups={groups} emptyText="No projects to show." doneLabel="completed" openEndLabel="No deadline" />;
+  return <Timeline groups={groups} emptyText="No projects to show." doneLabel="completed" openEndLabel="No deadline" peek={(r) => <ProjectGlance projectId={r.id} />} />;
 }

@@ -121,3 +121,63 @@ export async function getProjectById(projectId: string) {
 export type ProjectDetail = NonNullable<Awaited<ReturnType<typeof getProjectById>>>;
 export type ProjectMemberRow = ProjectDetail["members"][number];
 export type ProjectTaskRow = ProjectDetail["tasks"][number];
+
+const indiaDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+/** How many tasks per section the at-a-glance modal lists. */
+const GLANCE_LIMIT = 4;
+
+/**
+ * One project at a glance, for the timeline modal: counts, deadline, and its
+ * most urgent open tasks (overdue, then due in the next 7 days). Loaded only
+ * when the modal opens. Same visibility as the project page.
+ */
+export async function getProjectGlance(projectId: string) {
+  const where = await visibleProjectsWhere();
+  const project = await db.project.findFirst({
+    where: { id: projectId, ...where },
+    select: {
+      id: true, name: true, key: true, status: true, endDate: true,
+      lead: { select: { firstName: true, lastName: true } },
+      team: { select: { name: true } },
+    },
+  });
+  if (!project) throw new UserError("You can't see this project.");
+
+  const now = new Date();
+  const weekEnd = new Date(now.getTime() + 7 * 86_400_000);
+  const open = { projectId, status: { in: ["TODO", "IN_PROGRESS", "REVIEW", "TESTING"] as ("TODO" | "IN_PROGRESS" | "REVIEW" | "TESTING")[] } };
+  const taskSelect = { id: true, title: true, number: true, dueDate: true, owner: { select: { firstName: true } } } as const;
+  const [[counts], overdue, dueSoon] = await Promise.all([
+    withTaskCounts([{ id: projectId }]),
+    db.task.findMany({ where: { ...open, dueDate: { lt: now } }, select: taskSelect, orderBy: { dueDate: "asc" }, take: GLANCE_LIMIT }),
+    db.task.findMany({ where: { ...open, dueDate: { gte: now, lte: weekEnd } }, select: taskSelect, orderBy: { dueDate: "asc" }, take: GLANCE_LIMIT }),
+  ]);
+  const present = (t: (typeof overdue)[number]) => ({
+    id: t.id,
+    title: t.title,
+    code: project.key && t.number ? `${project.key}-${t.number}` : null,
+    due: t.dueDate ? t.dueDate.toISOString() : null,
+    owner: t.owner?.firstName ?? null,
+  });
+  return {
+    id: project.id,
+    name: project.name,
+    key: project.key,
+    status: project.status,
+    endDate: project.endDate ? project.endDate.toISOString() : null,
+    // Calendar days in India from today to the deadline (negative: past it).
+    daysLeft: project.endDate ? Math.round((Date.parse(indiaDay(project.endDate)) - Date.parse(indiaDay(now))) / 86_400_000) : null,
+    lead: project.lead ? `${project.lead.firstName} ${project.lead.lastName}`.trim() : null,
+    team: project.team?.name ?? null,
+    total: counts.totalTasks,
+    done: counts.completedTasks,
+    open: counts.openTasks,
+    overdueCount: counts.overdueTasks,
+    progress: counts.computedProgress,
+    overdue: overdue.map(present),
+    dueSoon: dueSoon.map(present),
+  };
+}
+
+export type ProjectGlance = Awaited<ReturnType<typeof getProjectGlance>>;

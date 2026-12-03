@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { endOfDayAt, startOfDayAt } from "@/features/attendance/calendar";
 import { requireAuth, getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { getProjectGlance } from "@/features/projects/queries";
 import { revalidatePath } from "next/cache";
 import type { ProjectStatus, TaskPriority } from "@/lib/generated/prisma";
 
@@ -275,4 +276,11 @@ export async function deleteProjectAction(projectId: string) {
   revalidatePath("/projects");
   revalidatePath("/");
   return { success: true };
+}
+
+// ─── At a glance (timeline modal) ───
+
+/** One project's counts and most urgent open tasks, for the timeline modal. Read-only. */
+export async function getProjectGlanceAction(projectId: string) {
+  return getProjectGlance(projectId);
 }
