@@ -18,7 +18,7 @@ import {
   Bug,
   LayoutDashboard, FolderKanban, Users, UserCircle,
   FileText, Bell, Settings, ClipboardCheck, ListTodo, CalendarClock, CalendarDays, NotebookPen, Plane, Inbox, ScrollText, Megaphone,
-  PanelLeftClose, PanelLeft, BookOpen, type LucideIcon,
+  PanelLeftClose, PanelLeft, BookOpen, FileBarChart, type LucideIcon,
 } from "lucide-react";
 
 type NavItem = { label: string; href: string; icon: LucideIcon; badge?: string };
@@ -43,6 +43,7 @@ const navItems: NavItem[] = [
 
 const bottomItems: NavItem[] = [
   { label: "Notifications", href: "/notifications", icon: Bell },
+  { label: "Weekly Report", href: "/reports", icon: FileBarChart },
   { label: "Audit Log", href: "/audit", icon: ScrollText },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
@@ -52,7 +53,7 @@ function Divider() {
   return <div className="my-2 h-px bg-border w-[calc(100%-16px)] mx-auto" />;
 }
 
-type NavListsProps = { collapsed: boolean; canViewRecords: boolean; canOpenSettings: boolean; canApprove: boolean; isAdmin: boolean; onNavigate?: () => void };
+type NavListsProps = { collapsed: boolean; canViewRecords: boolean; canOpenSettings: boolean; canApprove: boolean; isAdmin: boolean; isSuperAdmin: boolean; onNavigate?: () => void };
 
 // usePathname() is request data on dynamic routes, so it lives in its own
 // component behind <Suspense>. The fallback renders the same links without the
@@ -110,7 +111,7 @@ function NavItemLink({ item, active, collapsed, onNavigate }: { item: NavItem; a
   );
 }
 
-function NavLists({ pathname, collapsed, canViewRecords, canOpenSettings, canApprove, isAdmin, onNavigate }: NavListsProps & { pathname: string | null }) {
+function NavLists({ pathname, collapsed, canViewRecords, canOpenSettings, canApprove, isAdmin, isSuperAdmin, onNavigate }: NavListsProps & { pathname: string | null }) {
   return (
     <>
       <ScrollArea className="flex-1 px-2 py-1">
@@ -124,7 +125,7 @@ function NavLists({ pathname, collapsed, canViewRecords, canOpenSettings, canApp
       <Divider />
 
       <div className="px-2 py-1">
-        {bottomItems.filter((item) => (canOpenSettings || item.label !== "Settings") && (isAdmin || item.label !== "Audit Log")).map((item) => (
+        {bottomItems.filter((item) => (canOpenSettings || item.label !== "Settings") && (isAdmin || item.label !== "Audit Log") && (isSuperAdmin || item.label !== "Weekly Report")).map((item) => (
           <NavItemLink key={item.href} item={item} active={isActivePath(pathname, item.href)} collapsed={collapsed} onNavigate={onNavigate} />
         ))}
       </div>
@@ -183,8 +184,8 @@ export function Sidebar({ collapsed, setCollapsed, isMobile, onNavigate }: { col
         </div>
       )}
 
-      <Suspense fallback={<NavLists pathname={null} collapsed={collapsed} canViewRecords={canViewRecords} canOpenSettings={canOpenSettings} canApprove={canApprove} isAdmin={access.isAdmin} onNavigate={onNavigate} />}>
-        <ActiveNavLists collapsed={collapsed} canViewRecords={canViewRecords} canOpenSettings={canOpenSettings} canApprove={canApprove} isAdmin={access.isAdmin} onNavigate={onNavigate} />
+      <Suspense fallback={<NavLists pathname={null} collapsed={collapsed} canViewRecords={canViewRecords} canOpenSettings={canOpenSettings} canApprove={canApprove} isAdmin={access.isAdmin} isSuperAdmin={access.role === "SUPER_ADMIN"} onNavigate={onNavigate} />}>
+        <ActiveNavLists collapsed={collapsed} canViewRecords={canViewRecords} canOpenSettings={canOpenSettings} canApprove={canApprove} isAdmin={access.isAdmin} isSuperAdmin={access.role === "SUPER_ADMIN"} onNavigate={onNavigate} />
       </Suspense>
 
       <Divider />

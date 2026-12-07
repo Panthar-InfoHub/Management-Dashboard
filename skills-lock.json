@@ -1,157 +1,290 @@
 {
-  "version": 2,
   "skills": {
     "agent-email-inbox": {
-      "source": "resend/resend-skills",
       "commit": "063246e39987faebc2608f968ca13a02d994a0d4",
-      "sourceType": "github",
+      "computedHash": "61157a1f3781aca3614c1ff7777545b5a4e4cf8bec50d951d791b40796e902d0",
       "skillPath": "skills/agent-email-inbox/SKILL.md",
-      "computedHash": "61157a1f3781aca3614c1ff7777545b5a4e4cf8bec50d951d791b40796e902d0"
+      "source": "resend/resend-skills",
+      "sourceType": "github"
     },
     "better-ui": {
-      "source": "jakubkrehel/skills",
       "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
-      "sourceType": "github",
+      "computedHash": "e9e9bedb426428a6f9d86927b77f14b6acc3d348a7ec9552c071bc2bfb39ca65",
       "skillPath": "skills/better-ui/SKILL.md",
-      "computedHash": "e9e9bedb426428a6f9d86927b77f14b6acc3d348a7ec9552c071bc2bfb39ca65"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "clerk": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "d0a70c9a53d025bfde9baa20ff3a9345c9a8c10897474d2b9e7cfaef897bdc80",
       "skillPath": "skills/core/clerk/SKILL.md",
-      "computedHash": "d0a70c9a53d025bfde9baa20ff3a9345c9a8c10897474d2b9e7cfaef897bdc80"
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-backend-api": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "63e9c6c17b1238d93f0b3c293cc095bd186188286477909f69f576dec2be5571",
       "skillPath": "skills/core/clerk-backend-api/SKILL.md",
-      "computedHash": "63e9c6c17b1238d93f0b3c293cc095bd186188286477909f69f576dec2be5571"
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-cli": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "7057075c614098d151573ef36cf6446bcda1e296ed7decc7bf5824e3c438c57b",
       "skillPath": "skills/core/clerk-cli/SKILL.md",
-      "computedHash": "7057075c614098d151573ef36cf6446bcda1e296ed7decc7bf5824e3c438c57b"
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-custom-ui": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "dc235a0b693a0d9af229433d35306619de119e713b1aed77315a7e6c602eda8f",
       "skillPath": "skills/core/clerk-custom-ui/SKILL.md",
-      "computedHash": "dc235a0b693a0d9af229433d35306619de119e713b1aed77315a7e6c602eda8f"
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-nextjs-patterns": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "621f899fd34c16e18550a2799f2d32ced6aafe8e477e797116a3fd24518378f0",
       "skillPath": "skills/frameworks/clerk-nextjs-patterns/SKILL.md",
-      "computedHash": "621f899fd34c16e18550a2799f2d32ced6aafe8e477e797116a3fd24518378f0"
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-setup": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "e5d06f498eecfeeaeadbd8f19cfdcac5a8d4365d85c2d6fc0e2655d55f5d7849",
       "skillPath": "skills/core/clerk-setup/SKILL.md",
-      "computedHash": "e5d06f498eecfeeaeadbd8f19cfdcac5a8d4365d85c2d6fc0e2655d55f5d7849"
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-webhooks": {
-      "source": "clerk/skills",
-      "sourceType": "github",
+      "computedHash": "3d314e204687323aac0b423eb6bb2d9a3602dacfbe35a6a3b8428ed24fa84565",
       "skillPath": "skills/features/clerk-webhooks/SKILL.md",
-      "computedHash": "3d314e204687323aac0b423eb6bb2d9a3602dacfbe35a6a3b8428ed24fa84565"
+      "source": "clerk/skills",
+      "sourceType": "github"
+    },
+    "create-agent-tui": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "ff6ee93636f35c9c6a0154306edd78d32b59ba644d415ea82ab87939fbf5b15d",
+      "skillPath": "skills/create-agent-tui/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "create-headless-agent": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "c9b7a7b57261cc66309044890e42d93c1df2ee3b83df0b9c11af498a7fbd0eff",
+      "skillPath": "skills/create-headless-agent/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
     },
     "email-best-practices": {
-      "source": "resend/resend-skills",
       "commit": "063246e39987faebc2608f968ca13a02d994a0d4",
-      "sourceType": "github",
+      "computedHash": "9618340453f52b03987949227de251a953af1d47bf505975fce1f55032fb3451",
       "skillPath": "skills/email-best-practices/SKILL.md",
-      "computedHash": "9618340453f52b03987949227de251a953af1d47bf505975fce1f55032fb3451"
+      "source": "resend/resend-skills",
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skills",
       "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
-      "sourceType": "github",
+      "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "install-ori-harness": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "06e3b6bb7b6a22136cc3e4123fbd7ff08c3b0594a75dd1a9ea27f8ff4514ac37",
+      "skillPath": "skills/install-ori-harness/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
     },
     "next-bundle-optimizer": {
-      "source": "vercel/next.js",
       "commit": "ea5a73353a7b8509555d885823971a21b6f4a489",
-      "sourceType": "github",
+      "computedHash": "2a2d38e9ba5476f6eef7a86cc1531801b454fdcd5ee8b96745973e01b5d25397",
       "skillPath": "skills/next-bundle-optimizer/SKILL.md",
-      "computedHash": "2a2d38e9ba5476f6eef7a86cc1531801b454fdcd5ee8b96745973e01b5d25397"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-cache-components-adoption": {
-      "source": "vercel/next.js",
       "commit": "ea5a73353a7b8509555d885823971a21b6f4a489",
-      "sourceType": "github",
+      "computedHash": "004440bc8cfbf30291fc9564e14ade7874c886189e2df3a4bcbb7c937ef58b07",
       "skillPath": "skills/next-cache-components-adoption/SKILL.md",
-      "computedHash": "004440bc8cfbf30291fc9564e14ade7874c886189e2df3a4bcbb7c937ef58b07"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-cache-components-optimizer": {
-      "source": "vercel/next.js",
       "commit": "ea5a73353a7b8509555d885823971a21b6f4a489",
-      "sourceType": "github",
+      "computedHash": "97a5b125e85aff3ebe90626b887cf016f4de33c01b479a42758bd57fe233db4c",
       "skillPath": "skills/next-cache-components-optimizer/SKILL.md",
-      "computedHash": "97a5b125e85aff3ebe90626b887cf016f4de33c01b479a42758bd57fe233db4c"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-dev-loop": {
-      "source": "vercel/next.js",
       "commit": "ea5a73353a7b8509555d885823971a21b6f4a489",
-      "sourceType": "github",
+      "computedHash": "78ebafaabaa8fd170da34957943f5845436f66c04daf85a93fc759f38a50a4ca",
       "skillPath": "skills/next-dev-loop/SKILL.md",
-      "computedHash": "78ebafaabaa8fd170da34957943f5845436f66c04daf85a93fc759f38a50a4ca"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-partial-prefetching-adoption": {
-      "source": "vercel/next.js",
       "commit": "ea5a73353a7b8509555d885823971a21b6f4a489",
-      "sourceType": "github",
+      "computedHash": "846465406dbe131257bfeba359e9966973a63c19b732cc5551f630851a9435cc",
       "skillPath": "skills/next-partial-prefetching-adoption/SKILL.md",
-      "computedHash": "846465406dbe131257bfeba359e9966973a63c19b732cc5551f630851a9435cc"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-partial-prefetching-optimizer": {
-      "source": "vercel/next.js",
       "commit": "ea5a73353a7b8509555d885823971a21b6f4a489",
-      "sourceType": "github",
+      "computedHash": "c14905fe96b7cae2af2d359edbfa6f07cc1fae5ff94709ed58092834677dc24d",
       "skillPath": "skills/next-partial-prefetching-optimizer/SKILL.md",
-      "computedHash": "c14905fe96b7cae2af2d359edbfa6f07cc1fae5ff94709ed58092834677dc24d"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "nextjs-app-router-patterns": {
-      "source": "wshobson/agents",
-      "sourceType": "github",
+      "computedHash": "39b84480d3a62355fd1199173dc70b97efe1daf6dbfae560cc7b85e127934a98",
       "skillPath": "plugins/frontend-mobile-development/skills/nextjs-app-router-patterns/SKILL.md",
-      "computedHash": "39b84480d3a62355fd1199173dc70b97efe1daf6dbfae560cc7b85e127934a98"
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "open-responses": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "4c0af9b609abcd7a89838e4383314c8455ebc006f954d8b46c692956d5129979",
+      "skillPath": "open-responses/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-agent-migration": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "447ee852868136133e82e37c7f3b5d991957e4150146567fef980524f3859566",
+      "skillPath": "skills/openrouter-agent-migration/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-analytics": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "bdf99982f805895a70f9d4d99112860f78f9e487abdee6ed6e2268886efe9bfd",
+      "skillPath": "skills/openrouter-analytics/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-analytics-query": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "4ad2809da0a2ddd2a336fa896116a5679f8a92a9cc61089b52dba890a00a5767",
+      "skillPath": "skills/openrouter-analytics-query/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-analytics-schema": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "5377d28c37113109fa43d7eaf09dcc6d71cd859341eb8b74385cfbe1546f7030",
+      "skillPath": "skills/openrouter-analytics-schema/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-benchmarks": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "bdbb66ab39ed3b118e7b2fa1f11fd044235ce81db854485edf4221366fd85b94",
+      "skillPath": "skills/openrouter-benchmarks/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-decisions": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "bd829643c95d3f13d056274e8df8a317c6f65124e403f6b0dbbedc37cc0908d2",
+      "skillPath": "skills/openrouter-decisions/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-generations": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "21528f3e4382c5e9322ae8c5ac4ed13547b518ae14b2fd5e91fd9ae9e44dafa9",
+      "skillPath": "skills/openrouter-generations/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-images": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "e2cc5315cf05ac714018ce8f237c3ec444ed2e714c06af7ac9b1d48804dcf70c",
+      "skillPath": "skills/openrouter-images/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-models": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "0d6c3c19a3f07bcd568701fed22fb97babc2d0387b42aeaa7900ddd6b0f1a4a0",
+      "skillPath": "skills/openrouter-models/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-oauth": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "ed2e58f7813e47eaefa0c45fb2a8c6f96b0980430f21c508602d82054cfba921",
+      "skillPath": "skills/openrouter-oauth/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-stt": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "dae22aeb5ff26f09e288b607e1a43c4e14d908ca0463d5a373748f0ef58c1780",
+      "skillPath": "skills/openrouter-stt/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-tts": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "73afc518760c06f2ac43ad0a9541c55c3b07df9c5613f31a54af3bbc6a0051b7",
+      "skillPath": "skills/openrouter-tts/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-typescript-sdk": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "162dd6de9156fbaba702a8767b61598283d29a9ee3383988e485e812b826fdd0",
+      "skillPath": "skills/openrouter-typescript-sdk/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
+    },
+    "openrouter-video": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "3716cbd868e600f044f4f1765baa2a27afb58bebc8533d4062c977568e3414d6",
+      "skillPath": "skills/openrouter-video/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
     },
     "react-email": {
-      "source": "resend/resend-skills",
       "commit": "063246e39987faebc2608f968ca13a02d994a0d4",
-      "sourceType": "github",
+      "computedHash": "51cb2479b8c98641bfd1e69e2260f53f5fad251ed2d8e7a0c3138e8899b3d4b3",
       "skillPath": "skills/react-email/SKILL.md",
-      "computedHash": "51cb2479b8c98641bfd1e69e2260f53f5fad251ed2d8e7a0c3138e8899b3d4b3"
+      "source": "resend/resend-skills",
+      "sourceType": "github"
     },
     "resend": {
-      "source": "resend/resend-skills",
       "commit": "063246e39987faebc2608f968ca13a02d994a0d4",
-      "sourceType": "github",
+      "computedHash": "5d09dbdf01bc6d640f2340f24069307c53a7b58c6c94c1276932c22c3abc8cb1",
       "skillPath": "skills/resend/SKILL.md",
-      "computedHash": "5d09dbdf01bc6d640f2340f24069307c53a7b58c6c94c1276932c22c3abc8cb1"
+      "source": "resend/resend-skills",
+      "sourceType": "github"
     },
     "resend-cli": {
-      "source": "resend/resend-skills",
       "commit": "063246e39987faebc2608f968ca13a02d994a0d4",
-      "sourceType": "github",
+      "computedHash": "7bb3b05bb2144a4e73819ec96b7176a8917e2fcbda79cd3abbb11f41b4afaf51",
       "skillPath": "skills/resend-cli/SKILL.md",
-      "computedHash": "7bb3b05bb2144a4e73819ec96b7176a8917e2fcbda79cd3abbb11f41b4afaf51"
+      "source": "resend/resend-skills",
+      "sourceType": "github"
     },
     "shadcn": {
-      "source": "shadcn-ui/ui",
       "commit": "055aa6b7837b1808456a24beb4c97a677864aa82",
-      "sourceType": "github",
+      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8"
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
+    },
+    "spawn-ori-eval": {
+      "commit": "a110aad6072364da5e8017efc7a7873262164b11",
+      "computedHash": "d72de622ce543e797a307ae4ddedddfa33c23aff8a8fdd2e52993fa8e1d13b90",
+      "skillPath": "skills/spawn-ori-eval/SKILL.md",
+      "source": "OpenRouterTeam/skills",
+      "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": ""
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

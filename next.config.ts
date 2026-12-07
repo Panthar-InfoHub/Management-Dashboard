@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // <Suspense>. Links prefetch one reusable shell per route.
   cacheComponents: true,
   partialPrefetching: true,
+  // PDF rendering runs on the server only; keep it out of the bundle.
+  serverExternalPackages: ["@react-pdf/renderer"],
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns", "radix-ui"],
   },

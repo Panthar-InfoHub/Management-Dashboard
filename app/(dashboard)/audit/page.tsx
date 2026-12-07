@@ -31,7 +31,7 @@ const AREA_LABELS: Record<string, string> = {
   Request: "Leave & Requests", Attendance: "Attendance", Task: "Tasks", Comment: "Comments", Project: "Projects", Team: "Teams",
   Employee: "People", EmployeePermission: "Access", AccessPreset: "Access Presets", LeaveBalance: "Leave Balances",
   LeaveType: "Leave Types", CalendarDay: "Holidays & Calendar", Office: "Office Settings", Announcement: "Announcements",
-  DailyUpdate: "Daily Updates", AuditLog: "Audit Log", IssueTracker: "Issue Trackers", Issue: "Issues",
+  DailyUpdate: "Daily Updates", AuditLog: "Audit Log", IssueTracker: "Issue Trackers", Issue: "Issues", WeeklyReport: "Weekly Reports",
 };
 
 const ACTION_LABELS: Record<string, string> = {
