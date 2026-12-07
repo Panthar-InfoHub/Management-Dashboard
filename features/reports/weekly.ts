@@ -1,13 +1,13 @@
-// Weekly report data: every number comes straight from the database. The AI
-// summary (features/reports/ai.ts) only writes prose on top of these facts.
+// Weekly report raw material: what each person actually did this week, as
+// text the AI can read (completion notes, resolution notes, daily updates,
+// comments). The AI (features/reports/ai.ts) turns it into plain English.
 // Internal helper — NOT a Server Action. Callers check access (Super Admin).
 import { db } from "@/lib/db";
 import { fromDateKey, startOfDayAt, todayKey, COMPANY_TZ } from "@/features/attendance/calendar";
 import { taskKey } from "@/features/tasks/keys";
 
-const OPEN_TASK = ["TODO", "IN_PROGRESS", "REVIEW", "TESTING"] as const;
-const OPEN_ISSUE = ["OPEN", "IN_PROGRESS", "TESTING"] as const;
-const WORKED = new Set(["PRESENT", "LATE", "HALF_DAY", "WFH"]);
+const ACTIVE_TASK = ["IN_PROGRESS", "REVIEW", "TESTING"] as const;
+const OPEN_TASK = ["TODO", ...ACTIVE_TASK] as const;
 const DAY = 86_400_000;
 
 const addDays = (key: string, n: number) => new Date(Date.parse(`${key}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
@@ -23,8 +23,15 @@ export function recentWeeks(count = 8, now = new Date()) {
   const current = weekStartOf(todayKey(COMPANY_TZ, now));
   return Array.from({ length: count }, (_, i) => {
     const start = addDays(current, -7 * i);
-    return { start, end: addDays(start, 6), current: i === 0 };
+    // Days of the week that have started (today counts): 1–7 for the current week.
+    const daysIn = i === 0 ? Math.round((Date.parse(`${todayKey(COMPANY_TZ, now)}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY) + 1 : 7;
+    return { start, end: addDays(start, 6), current: i === 0, daysIn };
   });
+}
+
+/** "Mon 30 Nov" for a "YYYY-MM-DD" key. */
+export function dayLabel(key: string) {
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 export function weekLabel(start: string) {
@@ -34,27 +41,23 @@ export function weekLabel(start: string) {
   return `${f(start, false)} – ${f(end, true)}`;
 }
 
-export type PersonRow = {
+export type PersonWeek = {
   id: string;
   name: string;
-  designation: string | null;
+  role: string | null;
   teams: string[];
-  tasksDone: number;
-  tasksCreated: number;
-  openTasks: number;
-  overdueTasks: number;
-  issuesClosed: number;
-  issuesReported: number;
-  openIssues: number;
-  updates: number;
-  daysWorked: number;
-  lateDays: number;
-  leaveDays: number;
-  hours: number;
-  doneTitles: string[];
-  closedIssueTitles: string[];
-  updateTexts: { date: string; body: string }[];
+  done: { title: string; project: string; note: string | null }[];
+  inProgress: { title: string; project: string; status: string }[];
+  closedIssues: { title: string; note: string | null }[];
+  updates: { date: string; body: string }[];
+  comments: { task: string; body: string }[];
+  overdue: number;
 };
+
+const activity = (p: PersonWeek) => p.done.length + p.closedIssues.length + p.updates.length + p.inProgress.length + p.comments.length;
+
+/** Anything at all on record this week: finished, in progress, updates or comments. */
+export const hasActivity = (p: PersonWeek) => activity(p) > 0;
 
 export type WeeklyReport = Awaited<ReturnType<typeof getWeeklyReport>>;
 
@@ -65,11 +68,12 @@ export async function getWeeklyReport(weekStart: string, now = new Date()) {
   const start = startOfDayAt(startKey);
   const end = startOfDayAt(endKey);
   const prevStart = startOfDayAt(addDays(startKey, -7));
-  const dateRange = { gte: fromDateKey(startKey), lt: fromDateKey(endKey) };
-  // Open and overdue counts are as of now: the database keeps current state, not history.
   const today = todayKey(COMPANY_TZ, now);
+  const project = (t: { project: { name: string } | null }) => t.project?.name ?? "General";
+  const label = (t: { title: string; number: number | null; projectId: string | null; project: { key: string | null } | null }) =>
+    `${taskKey(t) ?? ""} ${t.title}`.trim();
 
-  const [people, done, prevDone, created, openTasks, closedIssues, reportedIssues, openIssues, updates, attendance, projectsDone] = await Promise.all([
+  const [people, done, prevDone, active, open, closedIssues, updates, comments] = await Promise.all([
     db.employee.findMany({
       where: { status: "ACTIVE", role: { not: "SUPER_ADMIN" } },
       select: { id: true, firstName: true, lastName: true, designation: true, teamMemberships: { select: { team: { select: { name: true } } } } },
@@ -77,83 +81,52 @@ export async function getWeeklyReport(weekStart: string, now = new Date()) {
     }),
     db.task.findMany({
       where: { status: "DONE", completedAt: { gte: start, lt: end } },
-      select: { id: true, title: true, number: true, projectId: true, project: { select: { key: true, name: true } }, assignees: { select: { id: true } } },
+      select: { title: true, number: true, projectId: true, completionNote: true, project: { select: { key: true, name: true } }, assignees: { select: { id: true } } },
+      orderBy: { completedAt: "asc" },
     }),
     db.task.count({ where: { status: "DONE", completedAt: { gte: prevStart, lt: start } } }),
-    db.task.groupBy({ by: ["creatorId"], where: { createdAt: { gte: start, lt: end } }, _count: { _all: true } }),
+    // Touched this week and still moving: what people are in the middle of.
     db.task.findMany({
-      where: { status: { in: [...OPEN_TASK] } },
-      select: { dueDate: true, assignees: { select: { id: true } } },
+      where: { status: { in: [...ACTIVE_TASK] }, updatedAt: { gte: start, lt: end } },
+      select: { title: true, number: true, projectId: true, status: true, project: { select: { key: true, name: true } }, assignees: { select: { id: true } } },
     }),
+    db.task.findMany({ where: { status: { in: [...OPEN_TASK] }, dueDate: { not: null } }, select: { dueDate: true, assignees: { select: { id: true } } } }),
     db.issue.findMany({
       where: { status: "CLOSED", closedAt: { gte: start, lt: end } },
-      select: { title: true, assignees: { select: { id: true } } },
+      select: { title: true, resolutionNote: true, assignees: { select: { id: true } } },
     }),
-    db.issue.groupBy({ by: ["reporterId"], where: { createdAt: { gte: start, lt: end } }, _count: { _all: true } }),
-    db.issue.findMany({ where: { status: { in: [...OPEN_ISSUE] } }, select: { assignees: { select: { id: true } } } }),
-    db.dailyUpdate.findMany({ where: { date: dateRange }, select: { employeeId: true, date: true, body: true }, orderBy: { date: "asc" } }),
-    db.attendance.findMany({ where: { date: dateRange }, select: { employeeId: true, status: true, isLate: true, workMinutes: true } }),
-    db.task.groupBy({ by: ["projectId"], where: { status: "DONE", completedAt: { gte: start, lt: end } }, _count: { _all: true } }),
+    db.dailyUpdate.findMany({
+      where: { date: { gte: fromDateKey(startKey), lt: fromDateKey(endKey) } },
+      select: { employeeId: true, date: true, body: true },
+      orderBy: { date: "asc" },
+    }),
+    db.comment.findMany({
+      where: { createdAt: { gte: start, lt: end } },
+      select: { authorId: true, content: true, task: { select: { title: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
   ]);
 
-  const rows = new Map<string, PersonRow>(
+  const rows = new Map<string, PersonWeek>(
     people.map((p) => [p.id, {
       id: p.id,
       name: `${p.firstName} ${p.lastName}`.replace(/\s+/g, " ").trim(),
-      designation: p.designation,
-      teams: p.teamMemberships.map((m) => m.team.name),
-      tasksDone: 0, tasksCreated: 0, openTasks: 0, overdueTasks: 0,
-      issuesClosed: 0, issuesReported: 0, openIssues: 0,
-      updates: 0, daysWorked: 0, lateDays: 0, leaveDays: 0, hours: 0,
-      doneTitles: [], closedIssueTitles: [], updateTexts: [],
+      role: p.designation?.trim() || null,
+      teams: p.teamMemberships.map((m) => m.team.name.trim()),
+      done: [], inProgress: [], closedIssues: [], updates: [], comments: [], overdue: 0,
     }]),
   );
+  const each = (ids: { id: string }[], fn: (r: PersonWeek) => void) => ids.forEach((a) => { const r = rows.get(a.id); if (r) fn(r); });
 
-  for (const t of done) {
-    const label = `${taskKey(t) ?? ""} ${t.title}`.trim();
-    for (const a of t.assignees) {
-      const r = rows.get(a.id);
-      if (r) { r.tasksDone++; r.doneTitles.push(label); }
-    }
-  }
-  for (const c of created) { const r = rows.get(c.creatorId); if (r) r.tasksCreated = c._count._all; }
-  let overdueTotal = 0;
-  for (const t of openTasks) {
-    const overdue = !!t.dueDate && todayKey(COMPANY_TZ, t.dueDate) < today;
-    if (overdue) overdueTotal++;
-    for (const a of t.assignees) {
-      const r = rows.get(a.id);
-      if (!r) continue;
-      r.openTasks++;
-      if (overdue) r.overdueTasks++;
-    }
-  }
-  for (const i of closedIssues) for (const a of i.assignees) { const r = rows.get(a.id); if (r) { r.issuesClosed++; r.closedIssueTitles.push(i.title); } }
-  for (const c of reportedIssues) { const r = rows.get(c.reporterId); if (r) r.issuesReported = c._count._all; }
-  for (const i of openIssues) for (const a of i.assignees) { const r = rows.get(a.id); if (r) r.openIssues++; }
-  for (const u of updates) {
-    const r = rows.get(u.employeeId);
-    if (r) { r.updates++; r.updateTexts.push({ date: u.date.toISOString().slice(0, 10), body: u.body }); }
-  }
-  for (const a of attendance) {
-    const r = rows.get(a.employeeId);
-    if (!r) continue;
-    if (WORKED.has(a.status)) r.daysWorked += a.status === "HALF_DAY" ? 0.5 : 1;
-    if (a.isLate) r.lateDays++;
-    if (a.status === "ON_LEAVE") r.leaveDays++;
-    r.hours += (a.workMinutes ?? 0) / 60;
-  }
+  for (const t of done) each(t.assignees, (r) => r.done.push({ title: label(t), project: project(t), note: t.completionNote }));
+  for (const t of active) each(t.assignees, (r) => r.inProgress.push({ title: label(t), project: project(t), status: t.status }));
+  for (const t of open) if (todayKey(COMPANY_TZ, t.dueDate!) < today) each(t.assignees, (r) => r.overdue++);
+  for (const i of closedIssues) each(i.assignees, (r) => r.closedIssues.push({ title: i.title, note: i.resolutionNote }));
+  for (const u of updates) rows.get(u.employeeId)?.updates.push({ date: u.date.toISOString().slice(0, 10), body: u.body });
+  for (const c of comments) rows.get(c.authorId)?.comments.push({ task: c.task.title, body: c.content });
 
-  const projectIds = projectsDone.map((p) => p.projectId).filter((id): id is string => !!id);
-  const projectNames = new Map(
-    (await db.project.findMany({ where: { id: { in: projectIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]),
-  );
-  const projects = projectsDone
-    .map((p) => ({ name: p.projectId ? projectNames.get(p.projectId) ?? "Unknown project" : "General", done: p._count._all }))
-    .sort((a, b) => b.done - a.done);
-
-  const list = [...rows.values()].map((r) => ({ ...r, hours: Math.round(r.hours * 10) / 10 }));
-  list.sort((a, b) => b.tasksDone + b.issuesClosed - (a.tasksDone + a.issuesClosed) || a.name.localeCompare(b.name));
+  const list = [...rows.values()];
+  list.sort((a, b) => b.done.length + b.closedIssues.length - (a.done.length + a.closedIssues.length) || activity(b) - activity(a) || a.name.localeCompare(b.name));
 
   return {
     weekStart: startKey,
@@ -162,16 +135,44 @@ export async function getWeeklyReport(weekStart: string, now = new Date()) {
     totals: {
       tasksDone: done.length,
       tasksDonePrev: prevDone,
-      tasksCreated: created.reduce((s, c) => s + c._count._all, 0),
-      openTasks: openTasks.length,
-      overdueTasks: overdueTotal,
       issuesClosed: closedIssues.length,
-      issuesReported: reportedIssues.reduce((s, c) => s + c._count._all, 0),
-      openIssues: openIssues.length,
       updates: updates.length,
       people: list.length,
     },
-    projects,
     people: list,
   };
+}
+
+export type WeekActivity = { tasksDone: number; issuesClosed: number; updates: number; people: number };
+
+/** What was recorded in each of these weeks, for the week list. Three light queries, bucketed here. */
+export async function getWeeksActivity(starts: string[]): Promise<Record<string, WeekActivity>> {
+  if (starts.length === 0) return {};
+  const sorted = [...starts].sort();
+  const from = startOfDayAt(sorted[0]);
+  const to = startOfDayAt(addDays(sorted.at(-1)!, 7));
+  const [done, closed, updates] = await Promise.all([
+    db.task.findMany({ where: { status: "DONE", completedAt: { gte: from, lt: to } }, select: { completedAt: true } }),
+    db.issue.findMany({ where: { status: "CLOSED", closedAt: { gte: from, lt: to } }, select: { closedAt: true } }),
+    db.dailyUpdate.findMany({
+      where: { date: { gte: fromDateKey(sorted[0]), lt: fromDateKey(addDays(sorted.at(-1)!, 7)) } },
+      select: { date: true, employeeId: true },
+    }),
+  ]);
+  const out: Record<string, WeekActivity> = Object.fromEntries(starts.map((s) => [s, { tasksDone: 0, issuesClosed: 0, updates: 0, people: 0 }]));
+  const weekOf = (d: Date) => out[weekStartOf(todayKey(COMPANY_TZ, d))];
+  for (const t of done) { const w = weekOf(t.completedAt!); if (w) w.tasksDone++; }
+  for (const i of closed) { const w = weekOf(i.closedAt!); if (w) w.issuesClosed++; }
+  const people = new Map<string, Set<string>>();
+  for (const u of updates) {
+    // Daily-update dates are calendar days (UTC midnight), not instants.
+    const start = weekStartOf(u.date.toISOString().slice(0, 10));
+    const w = out[start];
+    if (!w) continue;
+    w.updates++;
+    if (!people.has(start)) people.set(start, new Set());
+    people.get(start)!.add(u.employeeId);
+  }
+  for (const [start, ids] of people) out[start].people = ids.size;
+  return out;
 }
