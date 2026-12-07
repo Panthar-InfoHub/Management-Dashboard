@@ -165,7 +165,7 @@ async function Announcements({ employee }: { employee: AuthEmployee }) {
   if (posts.length === 0) return null;
   return (
     <Panel title="Announcements" action={{ href: "/announcements", label: "All" }}>
-      <div className="grid gap-3 md:grid-cols-2">{posts.map((a) => <AnnouncementCard key={a.id} a={a} compact />)}</div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{posts.map((a) => <AnnouncementCard key={a.id} a={a} compact />)}</div>
     </Panel>
   );
 }
@@ -203,7 +203,7 @@ async function Dashboard() {
       <BlockBoundary label="Attendance"><Suspense fallback={<Skeleton className="h-[84px] w-full rounded-xl" />}><Clock employee={employee} /></Suspense></BlockBoundary>
       <BlockBoundary label="Summary"><Suspense fallback={<KpiSkeleton />}><Kpis employee={employee} /></Suspense></BlockBoundary>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <BlockBoundary label="Throughput" className="lg:col-span-2"><Suspense fallback={<Skeleton className="h-[392px] w-full rounded-xl lg:col-span-2" />}><Throughput employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Open work"><Suspense fallback={<PanelSkeleton rows={4} />}><Stages employee={employee} /></Suspense></BlockBoundary>
       </div>
@@ -212,7 +212,7 @@ async function Dashboard() {
       <BlockBoundary label="Projects Timeline"><Suspense fallback={<PanelSkeleton rows={6} />}><Timeline /></Suspense></BlockBoundary>
 
       {/* Three across on wide screens: tasks needing attention, recently done, open issues. */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <BlockBoundary label="Needs Attention"><Suspense fallback={<PanelSkeleton rows={6} />}><Attention employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Recently Done"><Suspense fallback={<PanelSkeleton rows={6} />}><RecentlyDone employee={employee} /></Suspense></BlockBoundary>
         <BlockBoundary label="Issues" className="md:col-span-2 xl:col-span-1"><Suspense fallback={<PanelSkeleton rows={6} />}><Issues employee={employee} /></Suspense></BlockBoundary>
@@ -220,7 +220,7 @@ async function Dashboard() {
 
 
       {org && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <BlockBoundary label="Workload"><Suspense fallback={<PanelSkeleton rows={6} />}><Workload employee={employee} /></Suspense></BlockBoundary>
           <BlockBoundary label="Team Today"><Suspense fallback={<PanelSkeleton rows={5} />}><TeamToday employee={employee} /></Suspense></BlockBoundary>
         </div>
@@ -236,14 +236,14 @@ function DashboardSkeleton() {
     <>
       <div className="space-y-2"><Skeleton className="h-3 w-40" /><Skeleton className="h-7 w-64" /><Skeleton className="h-4 w-56" /></div>
       <KpiSkeleton />
-      <div className="grid gap-4 lg:grid-cols-3"><PanelSkeleton rows={5} className="lg:col-span-2" /><PanelSkeleton rows={4} /></div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3"><PanelSkeleton rows={5} className="lg:col-span-2" /><PanelSkeleton rows={4} /></div>
     </>
   );
 }
 
 export default function DashboardPage() {
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-6 overflow-x-clip p-4 sm:p-6">
       <Suspense fallback={<DashboardSkeleton />}>
         <Dashboard />
       </Suspense>

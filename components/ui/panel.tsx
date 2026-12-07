@@ -22,7 +22,7 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn("flex flex-col rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]", className)}>
+    <section className={cn("flex min-w-0 flex-col rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]", className)}>
       {(title || action) && (
         <header className="flex items-start justify-between gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0">

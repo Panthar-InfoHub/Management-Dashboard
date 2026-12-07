@@ -15,6 +15,8 @@ function isPublicPath(path: string): boolean {
     path === "/api/webhooks" || path.startsWith("/api/webhooks/") ||
     path === "/api/attendance/punch" || path.startsWith("/api/attendance/punch/") ||
     path === "/api/updates" ||
+    // Scheduled jobs: no user session; each route checks CRON_SECRET itself.
+    path.startsWith("/api/cron/") ||
     path === "/manifest.json"
   );
 }

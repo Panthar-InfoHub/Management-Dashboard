@@ -75,6 +75,18 @@ export function sendEmailsLater(event: string, build: () => Promise<OutgoingEmai
   });
 }
 
+/**
+ * Send now and wait (for scheduled jobs, which have no response to hide behind).
+ * `key` should be stable for the job run, e.g. "deadline-digest/2026-12-07".
+ */
+export async function sendEmailsNow(key: string, emails: OutgoingEmail[]) {
+  const cfg = config();
+  if (!cfg) return false;
+  const list = emails.filter((e) => e.to);
+  if (list.length) await deliver(cfg, key, list);
+  return true;
+}
+
 async function deliver(cfg: Config, key: string, emails: OutgoingEmail[]) {
   for (let i = 0; i < emails.length; i += BATCH_LIMIT) {
     const chunk = emails.slice(i, i + BATCH_LIMIT).map((e) => ({

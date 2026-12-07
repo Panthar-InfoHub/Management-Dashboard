@@ -6,7 +6,7 @@ function Tile({ label, value, detail, href, tone }: { label: string; value: numb
   return (
     <Link
       href={href}
-      className="group flex flex-col gap-1 rounded-xl border border-border/70 bg-card p-4 shadow-[0_2px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-border focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="group flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-card p-4 shadow-[0_2px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-border focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className={cn("text-3xl font-semibold tracking-tight tabular-nums", tone === "critical" && value > 0 && "text-red-600 dark:text-red-400")}>
