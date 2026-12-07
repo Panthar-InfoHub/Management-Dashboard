@@ -3,7 +3,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { sendDeadlineDigest } from "@/lib/email/deadlines";
 
-export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function authorized(request: Request) {
