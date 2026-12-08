@@ -13,7 +13,7 @@ import { taskKey } from "@/features/tasks/keys";
 import { ISSUE_STATUS_LABELS, type IssueStatusValue } from "@/features/issues/rules";
 
 export type AuditRowInput = { entity: string; entityId: string; action: string; changes: unknown };
-export type AuditDescription = { summary: string; details: string[] };
+export type AuditDescription = { summary: string; details: string[]; href?: string | null };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -137,7 +137,7 @@ async function loadLookups(rows: AuditRowInput[]) {
   ]);
   const [trackerRows, issueRows] = await Promise.all([
     ids.trackers.size ? db.issueTracker.findMany({ where: { id: { in: list(ids.trackers) } }, select: { id: true, name: true } }) : none<never>(),
-    ids.issues.size ? db.issue.findMany({ where: { id: { in: list(ids.issues) } }, select: { id: true, number: true, title: true, tracker: { select: { key: true } } } }) : none<never>(),
+    ids.issues.size ? db.issue.findMany({ where: { id: { in: list(ids.issues) } }, select: { id: true, number: true, title: true, tracker: { select: { id: true, key: true } } } }) : none<never>(),
   ]);
   for (const c of comments) ids.tasks.add(c.taskId);
 
@@ -174,7 +174,7 @@ async function loadLookups(rows: AuditRowInput[]) {
     comments: new Map(comments.map((c) => [c.id, c.taskId])),
     updates: new Map(updates.map((u) => [u.id, { who: fullName(u.employee), date: formatDate(u.date.toISOString().slice(0, 10)) }])),
     trackers: new Map(trackerRows.map((t) => [t.id, t.name])),
-    issues: new Map(issueRows.map((i) => [i.id, `${i.tracker.key}-${i.number} “${clip(i.title, 60)}”`])),
+    issues: new Map(issueRows.map((i) => [i.id, { label: `${i.tracker.key}-${i.number} “${clip(i.title, 60)}”`, trackerId: i.tracker.id }])),
   };
 }
 
@@ -254,11 +254,38 @@ function verbFor(action: string) {
   return VERBS[action] ?? enumLabel(action.toUpperCase());
 }
 
+function resolveHref(r: AuditRowInput, L: Lookups): string | null {
+  if (r.action === "delete") return null;
+  switch (r.entity) {
+    case "Task": return L.tasks.has(r.entityId) ? `/tasks/${r.entityId}` : null;
+    case "Comment": {
+      const taskId = L.comments.get(r.entityId);
+      return taskId && L.tasks.has(taskId) ? `/tasks/${taskId}` : null;
+    }
+    case "Project": return L.projects.has(r.entityId) ? `/projects/${r.entityId}` : null;
+    case "Team": return L.teams.has(r.entityId) ? `/teams/${r.entityId}` : null;
+    case "Employee":
+    case "EmployeePermission": return L.employees.has(r.entityId) ? `/employees/${r.entityId}` : null;
+    case "IssueTracker": return L.trackers.has(r.entityId) ? `/issues/${r.entityId}` : null;
+    case "Issue": {
+      const issue = L.issues.get(r.entityId);
+      return issue ? `/issues/${issue.trackerId}?issue=${r.entityId}` : null;
+    }
+    case "WeeklyReport": return "/reports";
+    case "Announcement": return "/announcements";
+    case "CalendarDay": return "/calendar";
+    case "Office":
+    case "LeaveType":
+    case "AccessPreset": return "/settings";
+    default: return null;
+  }
+}
+
 export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDescription[]> {
   const L = await loadLookups(rows);
   const f = makeFormatter(L);
 
-  return rows.map((r): AuditDescription => {
+  const describeOne = (r: AuditRowInput): AuditDescription => {
     const c: Obj = isObj(r.changes) ? r.changes : {};
     const generic = (subject: string, skip: string[] = []): AuditDescription => ({ summary: `${verbFor(r.action)} ${subject}`, details: f.lines(r.changes, skip) });
     const note = (label: string, v: unknown) => (str(v) ? [`${label}: “${clip(str(v)!, 200)}”`] : []);
@@ -413,7 +440,8 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
       }
 
       case "Issue": {
-        const label = L.issues.get(r.entityId) ?? (str(c.key) ? `${c.key}${str(c.title) ? ` “${clip(c.title as string, 60)}”` : ""}` : str(c.title) ? `issue “${clip(c.title as string, 60)}”` : "a deleted issue");
+        const found = L.issues.get(r.entityId);
+        const label = found?.label ?? (str(c.key) ? `${c.key}${str(c.title) ? ` “${clip(c.title as string, 60)}”` : ""}` : str(c.title) ? `issue “${clip(c.title as string, 60)}”` : "a deleted issue");
         if (r.action === "create") return { summary: `Reported ${label}`, details: f.lines(c, ["title"]) };
         if (r.action === "status" && Array.isArray(c.status)) {
           const to = str(c.status[1]);
@@ -422,11 +450,18 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
         return generic(label, ["title", "key"]);
       }
 
+      case "WeeklyReport": {
+        const week = /^\d{4}-\d{2}-\d{2}$/.test(r.entityId) ? formatDate(r.entityId) : r.entityId;
+        return { summary: `Exported weekly report for week of ${week}`, details: f.lines(c) };
+      }
+
       case "AuditLog":
         return { summary: `Cleared audit entries older than ${c.months ?? "?"} months`, details: typeof c.deleted === "number" ? [`${c.deleted} entries removed`] : [] };
 
       default:
         return generic(`${r.entity}`);
     }
-  });
+  };
+
+  return rows.map((r) => ({ ...describeOne(r), href: resolveHref(r, L) }));
 }
