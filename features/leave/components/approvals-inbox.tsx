@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { ArrowRight, Check, X } from "lucide-react";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -315,16 +318,82 @@ function UndoButton({ id, who, what, approvedLeave }: { id: string; who: string;
   );
 }
 
+const fmtDate = (key: string | null | undefined, emptyLabel: string) => (key ? formatDay(key) : emptyLabel);
+
+/** Approve, adjust, or reject a project/task timeline edit request. */
+function TimelineDecisionButtons({ r }: { r: PendingRequest }) {
+  const who = r.employee.name;
+  const endLabel = r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due Date";
+  const emptyEnd = r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date";
+  const [note, setNote] = useState("");
+  const [startDate, setStartDate] = useState(r.requestedStartDate ?? "");
+  const [endDate, setEndDate] = useState(r.requestedEndDate ?? "");
+  const targetName = r.timelineTarget?.label ?? "this timeline";
+  const invalidRange = !!startDate && !!endDate && endDate < startDate;
+  const adjusted = startDate !== (r.requestedStartDate ?? "") || endDate !== (r.requestedEndDate ?? "");
+
+  return (
+    <>
+      <ConfirmAction
+        trigger={<Button size="sm" variant="outline" className="gap-1"><X className="h-3.5 w-3.5" /> Reject</Button>}
+        title={`Reject ${who}'s timeline request?`}
+        description={`${targetName} keeps its current dates.`}
+        confirmLabel="Reject Request"
+        pendingLabel="Rejecting…"
+        destructive
+        onConfirm={async () => { await decideRequestAction(r.id, "REJECT", note); return `${who}'s timeline request rejected`; }}
+      >
+        <NoteField value={note} onChange={setNote} />
+      </ConfirmAction>
+      <ConfirmAction
+        trigger={<Button size="sm" className="gap-1"><Check className="h-3.5 w-3.5" /> Approve</Button>}
+        title={`Approve timeline edit for ${targetName}?`}
+        description="Apply the requested dates, or adjust them before saving."
+        confirmLabel={adjusted ? "Save Adjusted & Approve" : "Approve Timeline"}
+        pendingLabel="Saving…"
+        onConfirm={async () => {
+          if (invalidRange) throw new Error(`${endLabel} can't be before start date.`);
+          await decideRequestAction(r.id, "APPROVE", note, {
+            timelineStartDate: startDate || null,
+            timelineEndDate: endDate || null,
+          });
+          return `${targetName} timeline updated`;
+        }}
+      >
+        <div className="space-y-3">
+          <div className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <p><span className="font-medium text-foreground">Current:</span> Start {fmtDate(r.previousStartDate, "Not set")} · {endLabel} {fmtDate(r.previousEndDate, emptyEnd)}</p>
+            <p className="mt-0.5"><span className="font-medium text-foreground">Requested:</span> Start {fmtDate(r.requestedStartDate, "Not set")} · {endLabel} {fmtDate(r.requestedEndDate, emptyEnd)}</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor={`approve-start-${r.id}`} className="text-xs">Start Date</Label>
+              <DatePicker id={`approve-start-${r.id}`} value={startDate} max={endDate || undefined} onChange={setStartDate} placeholder="Not set" clearable />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`approve-end-${r.id}`} className="text-xs">{endLabel}</Label>
+              <DatePicker id={`approve-end-${r.id}`} value={endDate} min={startDate || undefined} onChange={setEndDate} placeholder={emptyEnd} clearable />
+            </div>
+          </div>
+          {invalidRange && <p className="text-xs text-destructive">{endLabel} cannot be before start date.</p>}
+        </div>
+        <NoteField value={note} onChange={setNote} />
+      </ConfirmAction>
+    </>
+  );
+}
+
 // ─── Inbox ───
 
-type Kind = "ALL" | "LEAVE" | "WFH" | "ATTENDANCE_FIX" | "LATE_ARRIVAL" | "REVIEW";
-const KIND_LABEL: Record<Exclude<Kind, "ALL">, string> = { LEAVE: "Leave", WFH: "Work from home", ATTENDANCE_FIX: "Time correction", LATE_ARRIVAL: "Late arrival", REVIEW: "Half day review (older)" };
+type Kind = "ALL" | "LEAVE" | "WFH" | "ATTENDANCE_FIX" | "LATE_ARRIVAL" | "TIMELINE_EDIT" | "REVIEW";
+const KIND_LABEL: Record<Exclude<Kind, "ALL">, string> = { LEAVE: "Leave", WFH: "Work from home", ATTENDANCE_FIX: "Time correction", LATE_ARRIVAL: "Late arrival", TIMELINE_EDIT: "Timeline edit", REVIEW: "Half day review (older)" };
 const HINTS: Record<Kind, string> = {
   ALL: "Your own requests go to someone else.",
   LEAVE: "Approving takes the days from their balance. Sundays and holidays aren't counted.",
   WFH: "Approving makes those office days WFH, so clock-in won't need their location.",
   ATTENDANCE_FIX: "Approving writes the asked-for times; from-home days become WFH.",
   LATE_ARRIVAL: "Late days are a half day. Approving makes the day Present or Late; the clock-in time stays.",
+  TIMELINE_EDIT: "Approving sets the new start or due dates on the project or task. You can adjust the dates before approving.",
   REVIEW: "Half days from before Late Arrival requests. New late days don't come here; people send a Late Arrival request instead.",
 };
 
@@ -337,6 +406,7 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
     WFH: inbox.requests.filter((r) => r.kind === "WFH").length,
     ATTENDANCE_FIX: inbox.requests.filter((r) => r.kind === "ATTENDANCE_FIX").length,
     LATE_ARRIVAL: inbox.requests.filter((r) => r.kind === "LATE_ARRIVAL").length,
+    TIMELINE_EDIT: inbox.requests.filter((r) => r.kind === "TIMELINE_EDIT").length,
     REVIEW: inbox.reviews.length,
   };
   const requests = inbox.requests.filter((r) => kind === "ALL" || r.kind === kind);
@@ -347,7 +417,7 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
         {view === "pending" ? (
           <div role="tablist" aria-label="Request type" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {(["ALL", "LEAVE", "WFH", "ATTENDANCE_FIX", "LATE_ARRIVAL", "REVIEW"] as Kind[]).filter((k) => k === "ALL" || counts[k] > 0).map((k) => (
+            {(["ALL", "LEAVE", "WFH", "ATTENDANCE_FIX", "LATE_ARRIVAL", "TIMELINE_EDIT", "REVIEW"] as Kind[]).filter((k) => k === "ALL" || counts[k] > 0).map((k) => (
               <button
                 key={k}
                 role="tab"
@@ -407,6 +477,24 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
                   </p>
                   <Reason text={r.reason} />
                 </Row>
+              ) : r.kind === "TIMELINE_EDIT" ? (
+                <Row key={r.id} person={r.employee} kind={KIND_LABEL.TIMELINE_EDIT} actions={<TimelineDecisionButtons r={r} />}>
+                  <p className="font-medium">
+                    {r.timelineTarget ? (
+                      <Link href={r.timelineTarget.href} className="hover:underline">{r.timelineTarget.label}</Link>
+                    ) : "Project / Task"}
+                  </p>
+                  <p className="flex flex-wrap items-center gap-x-2 text-sm">
+                    <span className="text-muted-foreground">
+                      Start {fmtDate(r.previousStartDate, "Not set")} · {r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due"} {fmtDate(r.previousEndDate, r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date")}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                    <span className="font-medium">
+                      Start {fmtDate(r.requestedStartDate, "Not set")} · {r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due"} {fmtDate(r.requestedEndDate, r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date")}
+                    </span>
+                  </p>
+                  <Reason text={r.reason} />
+                </Row>
               ) : (
                 <Row
                   key={r.id}
@@ -452,14 +540,26 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
                 <p className="truncate text-sm font-medium">{r.employee.name}</p>
               </div>
               <div className="min-w-0 text-sm">
-                <p><span className="font-medium">{formatRange(r.startDate, r.endDate)}</span> <span className="text-muted-foreground">· {requestSummary(r)}</span></p>
+                <p>
+                  {r.kind === "TIMELINE_EDIT" ? (
+                    <>
+                      {r.timelineTarget ? <Link href={r.timelineTarget.href} className="font-medium hover:underline">{r.timelineTarget.label}</Link> : <span className="font-medium">Timeline edit</span>}
+                      {" "}
+                      <span className="text-muted-foreground">· {requestSummary(r)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-medium">{formatRange(r.startDate, r.endDate)}</span> <span className="text-muted-foreground">· {requestSummary(r)}</span>
+                    </>
+                  )}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   By {r.decidedBy}{r.decidedAt ? ` on ${new Date(r.decidedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}{r.decisionNote ? ` · “${r.decisionNote}”` : ""}
                 </p>
               </div>
               <div className="flex items-center gap-2 lg:justify-end">
-                {!(r.kind === "ATTENDANCE_FIX" && r.status === "APPROVED") && (
-                  <UndoButton id={r.id} who={r.employee.name} what={`${formatRange(r.startDate, r.endDate)} · ${requestSummary(r)}`} approvedLeave={r.kind === "LEAVE" && r.status === "APPROVED"} />
+                {!(r.kind === "ATTENDANCE_FIX" && r.status === "APPROVED") && !(r.kind === "TIMELINE_EDIT" && r.status === "APPROVED") && (
+                  <UndoButton id={r.id} who={r.employee.name} what={r.kind === "TIMELINE_EDIT" ? requestSummary(r) : `${formatRange(r.startDate, r.endDate)} · ${requestSummary(r)}`} approvedLeave={r.kind === "LEAVE" && r.status === "APPROVED"} />
                 )}
                 <RequestStatusBadge status={r.status} />
               </div>

@@ -218,6 +218,8 @@ export async function updateEmployeeAction(id: string, data: {
   joinDate?: string;
   /** May work from home without a request. Never set on yourself. */
   flexibleWfh?: boolean;
+  /** Exempt from attendance tracking and daily-update counts. Never set on yourself. */
+  exemptAttendance?: boolean;
 }) {
   const currentEmployee = await requireAuth("employee:update");
 
@@ -238,6 +240,11 @@ export async function updateEmployeeAction(id: string, data: {
   if (flexChanged && id === currentEmployee.id) {
     throw new UserError("You can't change your own work-from-home setting. Ask another admin.");
   }
+  const exemptChanged = data.exemptAttendance !== undefined && data.exemptAttendance !== target.exemptAttendance;
+  if (exemptChanged) {
+    if (id === currentEmployee.id) throw new UserError("You can't change your own attendance exemption. Ask another admin.");
+    if (target.role === "SUPER_ADMIN") throw new UserError("Super Admins are already not tracked in attendance.");
+  }
 
   const employee = await db.$transaction(async (tx) => {
     const updated = await tx.employee.update({
@@ -248,6 +255,7 @@ export async function updateEmployeeAction(id: string, data: {
         designation: data.designation,
         ...(data.joinDate && { joinDate: new Date(data.joinDate) }),
         ...(flexChanged && { flexibleWfh: data.flexibleWfh }),
+        ...(exemptChanged && { exemptAttendance: data.exemptAttendance }),
       }
     });
 
@@ -291,6 +299,25 @@ export async function updateEmployeeAction(id: string, data: {
       },
     });
     revalidatePath("/attendance");
+  }
+  if (exemptChanged) {
+    await db.notification.create({
+      data: {
+        recipientId: id,
+        type: "SYSTEM",
+        title: data.exemptAttendance ? "Attendance exemption turned on" : "Attendance exemption turned off",
+        message: data.exemptAttendance
+          ? `${currentEmployee.firstName} ${currentEmployee.lastName} marked your account as exempt from attendance tracking. You can still add or edit daily updates anytime.`
+          : `${currentEmployee.firstName} ${currentEmployee.lastName} turned off attendance exemption for you. Attendance tracking applies as usual.`,
+        actionUrl: "/updates",
+      },
+    });
+    revalidatePath("/attendance");
+    revalidatePath("/attendance/today");
+    revalidatePath("/attendance/team");
+    revalidatePath("/updates");
+    revalidatePath("/leave");
+    revalidatePath("/");
   }
   revalidatePath(`/employees/${id}`);
   revalidatePath("/employees");

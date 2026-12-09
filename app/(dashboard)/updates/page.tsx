@@ -95,7 +95,7 @@ async function PersonHistory({ viewer, personId, month }: { viewer: AuthEmployee
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <PersonHeader person={history.person} />
-          <p className="text-xs text-muted-foreground tabular-nums">{historyStat(history.updates.length, history.workedDays, history.month)}</p>
+          <p className="text-xs text-muted-foreground tabular-nums">{historyStat(history.updates.length, history.workedDays, history.month, history.exemptAttendance)}</p>
         </div>
         <MonthNav monthKey={history.month} currentMonth={history.currentMonth} href={href} />
       </div>

@@ -16,8 +16,9 @@ export function formatEditedAt(iso: string) {
   return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 }
 
-/** "18 updates · 21 days worked in November 2026" */
-export function historyStat(updates: number, worked: number, month: string) {
+/** "18 updates · 21 days worked in November 2026" (or without days worked when attendance-exempt). */
+export function historyStat(updates: number, worked: number, month: string, exemptAttendance = false) {
+  if (exemptAttendance) return `${updates} update${updates === 1 ? "" : "s"} in ${monthTitle(month)} · Attendance exempt`;
   return `${updates} update${updates === 1 ? "" : "s"} · ${worked} day${worked === 1 ? "" : "s"} worked in ${monthTitle(month)}`;
 }
 

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { tracksAttendance } from "@/features/access/roles";
+import { canHaveDailyUpdates, tracksAttendance } from "@/features/access/roles";
 
 // Shared by the API-key routes (/api/attendance/punch, /api/updates): the key
 // check, reading a JSON body, and finding the employee the call is about.
@@ -50,7 +50,11 @@ export async function readJsonObject(request: Request): Promise<{ body: Record<s
  * The tracked employee named by employeeId (or id), email, kavachXCode or
  * pantharCode, in that order. Inactive people and Super Admins are refused.
  */
-export async function resolveEmployee(body: Record<string, unknown>, superAdminMessage = "Super Admins don't clock in.") {
+export async function resolveEmployee(
+  body: Record<string, unknown>,
+  superAdminMessage = "Super Admins don't clock in.",
+  opts: { allowExempt?: boolean } = {},
+) {
   const employeeId = typeof body.employeeId === "string" ? body.employeeId.trim() : typeof body.id === "string" ? body.id.trim() : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const kavachXCode = typeof body.kavachXCode === "string" ? body.kavachXCode.trim() : "";
@@ -70,11 +74,13 @@ export async function resolveEmployee(body: Record<string, unknown>, superAdminM
 
   const employee = await db.employee.findUnique({
     where,
-    select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true, officeId: true },
+    select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true, officeId: true, exemptAttendance: true },
   });
   if (!employee) return { error: NextResponse.json({ error: "Employee not found." }, { status: 404 }) };
   if (employee.status === "INACTIVE") return { error: NextResponse.json({ error: "Employee account is inactive." }, { status: 403 }) };
-  if (!tracksAttendance(employee.role)) return { error: NextResponse.json({ error: superAdminMessage }, { status: 422 }) };
+  if (opts.allowExempt ? !canHaveDailyUpdates(employee) : !tracksAttendance(employee)) {
+    return { error: NextResponse.json({ error: employee.exemptAttendance ? "Attendance is exempt for this employee." : superAdminMessage }, { status: 422 }) };
+  }
 
   return { employee };
 }

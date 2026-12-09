@@ -3,7 +3,7 @@ import { UserError } from "@/lib/errors";
 
 import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
-import { endOfDayAt, startOfDayAt } from "@/features/attendance/calendar";
+import { COMPANY_TZ, endOfDayAt, startOfDayAt, todayKey } from "@/features/attendance/calendar";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -102,6 +102,7 @@ function dayKeyOrNull(value: DayKey | undefined | null): string | null {
 const dayStart = (value: DayKey | undefined | null) => { const k = dayKeyOrNull(value); return k ? startOfDayAt(k) : null; };
 /** Due date: 23:59:59.999 that day in India, so it's overdue only once the day is over. */
 const dayEnd = (value: DayKey | undefined | null) => { const k = dayKeyOrNull(value); return k ? endOfDayAt(k) : null; };
+const storedDayKey = (d: Date | null | undefined) => (d ? todayKey(COMPANY_TZ, d) : null);
 
 /** Refresh every page that shows this task: board, detail, parent, project, dashboard. */
 function revalidateTaskViews(task: { id: string; projectId: string | null; parentId?: string | null }) {
@@ -237,11 +238,19 @@ export async function updateTaskAction(taskId: string, data: {
   });
   if (!existingTask) throw new UserError("Task not found");
 
-  const hasGlobalPerm = await checkPermission("task:update", existingTask.projectId ?? undefined);
-  if (!hasGlobalPerm) {
-    const isAssignee = existingTask.assignees.some(a => a.id === employee.id);
-    if (existingTask.creatorId !== employee.id && !isAssignee) {
-      throw new UserError("You do not have permission to edit this task's details.");
+  const [hasGlobalPerm, canEditTimeline] = await Promise.all([
+    checkPermission("task:update", existingTask.projectId ?? undefined),
+    checkPermission("timeline:edit"),
+  ]);
+  if (!hasGlobalPerm && existingTask.creatorId !== employee.id) {
+    throw new UserError("You do not have permission to edit this task's details.");
+  }
+
+  if (!existingTask.parentId && !canEditTimeline) {
+    const startChanged = (dayKeyOrNull(data.startDate) ?? null) !== storedDayKey(existingTask.startDate);
+    const dueChanged = (dayKeyOrNull(data.dueDate) ?? null) !== storedDayKey(existingTask.dueDate);
+    if (startChanged || dueChanged) {
+      throw new UserError("You don't have permission to edit a task timeline. Request a timeline edit instead.");
     }
   }
 
@@ -605,10 +614,21 @@ export async function deleteTaskAction(taskId: string) {
 }
 
 export async function rebalanceColumnTasksAction(orderedTaskIds: string[]) {
-  const hasGlobalPerm = await checkPermission("task:update");
-  if (!hasGlobalPerm) throw new UserError("You do not have permission for this action.");
-
   if (!orderedTaskIds || orderedTaskIds.length === 0) return { success: true };
+
+  const tasks = await db.task.findMany({
+    where: { id: { in: orderedTaskIds } },
+    select: { projectId: true },
+  });
+  const projectIds = [...new Set(tasks.map((t) => t.projectId))];
+  const hasGlobal = await checkPermission("task:update");
+  if (!hasGlobal) {
+    for (const pid of projectIds) {
+      if (!pid || !(await checkPermission("task:update", pid))) {
+        throw new UserError("You do not have permission for this action.");
+      }
+    }
+  }
 
   await db.$transaction(
     orderedTaskIds.map((id, index) =>
@@ -698,8 +718,16 @@ export async function setTaskDueDateAction(taskId: string, dueDate: string | nul
   const employee = await getCurrentEmployee();
   const task = await db.task.findUnique({ where: { id: taskId }, include: { ...taskAccessInclude, parent: { select: { dueDate: true } } } });
   if (!task) throw new UserError("Task not found");
-  const allowed = (await checkPermission("task:update", task.projectId ?? undefined)) || task.creatorId === employee.id;
+  const [canUpdate, canEditTimeline] = await Promise.all([
+    checkPermission("task:update", task.projectId ?? undefined),
+    checkPermission("timeline:edit"),
+  ]);
+  const allowed = canUpdate || task.creatorId === employee.id;
   if (!allowed) throw new UserError("You do not have permission to change this task's due date.");
+  // Main tasks require timeline:edit; subtasks can be managed directly up to the parent's due date.
+  if (!task.parentId && !canEditTimeline) {
+    throw new UserError("You don't have permission to edit a task timeline. Request a timeline edit instead.");
+  }
 
   // End of that day in India, not in the server's UTC (which showed as the next day).
   const due = dayEnd(dueDate);

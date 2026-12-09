@@ -4,7 +4,7 @@ import { tracksAttendance } from "@/features/access/roles";
 import { todayKey, fromDateKey } from "@/features/attendance/calendar";
 import { getBalances } from "@/features/leave/queries";
 
-export async function getOffboardingChecklist(employeeId: string, role: string) {
+export async function getOffboardingChecklist(employeeId: string, who: string | { role: string; exemptAttendance?: boolean | null }) {
   const today = todayKey("Asia/Kolkata");
   const [ledProjects, ledTeams, openTasks, openTaskCount, requests] = await Promise.all([
     db.project.findMany({ where: { leadId: employeeId, status: { not: "ARCHIVED" } }, select: { id: true, name: true } }),
@@ -20,7 +20,7 @@ export async function getOffboardingChecklist(employeeId: string, role: string) 
       where: { employeeId, OR: [{ status: "PENDING" }, { status: "APPROVED", startDate: { gt: fromDateKey(today) } }] },
     }),
   ]);
-  const balances = tracksAttendance(role)
+  const balances = tracksAttendance(who)
     ? (await getBalances(employeeId, Number(today.slice(0, 4)))).filter((b) => !b.unlimited && (b.available ?? 0) > 0)
     : [];
 

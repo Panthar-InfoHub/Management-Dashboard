@@ -73,6 +73,16 @@ function ReportDocument({ report, written, generatedAt }: { report: WeeklyReport
               {[plural(p.done.length, "task") + " done", plural(p.closedIssues.length, "issue") + " closed", plural(p.updates.length, "update"), p.overdue ? `${p.overdue} overdue now` : null].filter(Boolean).join(" · ")}
             </Text>
             <Text style={{ marginTop: 3 }}>{t(written.people[p.id]?.text ?? "")}</Text>
+            {p.done.length > 0 && (
+              <Text style={[s.meta, { marginTop: 3 }]}>
+                Tasks completed: {t(p.done.map((d) => `${d.title} (${d.project})`).join("; "))}
+              </Text>
+            )}
+            {p.closedIssues.length > 0 && (
+              <Text style={[s.meta, { marginTop: 2 }]}>
+                Issues closed: {t(p.closedIssues.map((i) => i.title).join("; "))}
+              </Text>
+            )}
           </View>
         ))}
 

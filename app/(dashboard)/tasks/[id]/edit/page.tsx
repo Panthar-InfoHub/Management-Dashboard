@@ -34,9 +34,11 @@ async function EditTaskBody({ params }: Props) {
     notFound();
   }
 
-  // Permission check: Only users with global task:update or the creator can modify core details
-  // For this project, so project and team leads can edit too.
-  const canEditGlobal = await checkPermission("task:update", task.projectId ?? undefined);
+  // Permission check: Only users with global/project task:update or the creator can modify core details.
+  const [canEditGlobal, canEditTimeline] = await Promise.all([
+    checkPermission("task:update", task.projectId ?? undefined),
+    checkPermission("timeline:edit"),
+  ]);
   const isCreator = task.creatorId === employee.id;
   const isAssignee = task.assignees.some((a) => a.id === employee.id);
   const isProjectMember = task.project?.members.some((m) => m.employeeId === employee.id);
@@ -52,5 +54,5 @@ async function EditTaskBody({ params }: Props) {
 
   // Same rules as New Task and as updateTaskAction: see getTaskFormOptions.
   const options = await getTaskFormOptions(task.project ? { id: task.project.id, name: task.project.name } : null);
-  return <NewTaskForm {...options} initialData={task} />;
+  return <NewTaskForm {...options} initialData={task} canEditTimeline={canEditTimeline || !!task.parentId} />;
 }

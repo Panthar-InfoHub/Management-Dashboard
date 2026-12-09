@@ -2,8 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { format } from "date-fns";
-import { ArrowLeft, Check, ChevronsUpDown, X } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, ChevronsUpDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -15,6 +14,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { DatePicker } from "@/components/ui/date-picker";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { FormField, FormSection } from "@/components/ui/form-section";
+import { RequestTimelineEditDialog } from "@/features/projects/components/timeline-request-dialog";
 import { createTaskAction, updateTaskAction } from "@/features/tasks/actions";
 import { errorMessage } from "@/lib/errors";
 import { taskKey } from "@/features/tasks/keys";
@@ -37,10 +37,13 @@ const PRIORITIES = [
 type Priority = (typeof PRIORITIES)[number]["id"];
 type Person = { id: string; firstName: string; lastName: string; avatarUrl?: string | null };
 
+const toDayKey = (d: Date | string | null | undefined) =>
+  d ? new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "";
+
 /** The fields of an existing task the form edits. */
 type EditableTask = {
   id: string; title: string; description: string | null; priority: string; projectId: string | null; ownerId: string | null;
-  startDate: Date | string | null; dueDate: Date | string | null; assignees: Person[];
+  parentId?: string | null; startDate: Date | string | null; dueDate: Date | string | null; assignees: Person[];
 };
 
 export function NewTaskForm({
@@ -52,6 +55,7 @@ export function NewTaskForm({
   selfOnly = {},
   meId,
   defaultProject,
+  canEditTimeline = true,
 }: {
   projects: { id: string; name: string }[];
   employees: Person[];
@@ -65,9 +69,13 @@ export function NewTaskForm({
   meId: string;
   /** Pre-selected project, e.g. from a project's Add Task button. */
   defaultProject?: string;
+  /** True for task creation and subtasks; on main-task edit, requires timeline:edit permission. */
+  canEditTimeline?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [timelineReqOpen, setTimelineReqOpen] = useState(false);
+  const timelineLocked = !!initialData && !initialData.parentId && !canEditTimeline;
   const initialAssigneeIds: string[] = initialData?.assignees?.map((a: Person) => a.id) ?? [];
   const firstProject = initialData ? (initialData.projectId ?? GENERAL) : (defaultProject ?? (projects.length ? projects[0].id : GENERAL));
   // A new task in a project where only you can be assigned starts assigned to you.
@@ -83,8 +91,8 @@ export function NewTaskForm({
     ownerId: (initialData?.ownerId as string) ?? firstAssignees[0] ?? "",
     project: firstProject,
     // Dates are optional: nothing is pre-filled.
-    startDate: initialData?.startDate ? format(new Date(initialData.startDate), "yyyy-MM-dd") : "",
-    dueDate: initialData?.dueDate ? format(new Date(initialData.dueDate), "yyyy-MM-dd") : "",
+    startDate: toDayKey(initialData?.startDate),
+    dueDate: toDayKey(initialData?.dueDate),
   });
   const [form, setForm] = useState(startingForm);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -129,8 +137,8 @@ export function NewTaskForm({
       ownerId: form.ownerId || null,
       priority: form.priority,
       // Plain days: the server stores them in India's calendar.
-      startDate: form.startDate || undefined,
-      dueDate: form.dueDate || undefined,
+      startDate: timelineLocked ? (toDayKey(initialData?.startDate) || undefined) : (form.startDate || undefined),
+      dueDate: timelineLocked ? (toDayKey(initialData?.dueDate) || undefined) : (form.dueDate || undefined),
       outside: form.assigneeIds.some((id) => !allowed.has(id)),
     };
     startTransition(async () => {
@@ -338,13 +346,34 @@ export function NewTaskForm({
         </FormField>
         <div className="grid gap-4 sm:grid-cols-2 sm:max-w-md">
           <FormField label="Start Date" htmlFor="task-start">
-            <DatePicker id="task-start" value={form.startDate} max={form.dueDate || undefined} onChange={(v) => set({ startDate: v })} placeholder="Not set" clearable disabled={isPending} />
+            <DatePicker id="task-start" value={form.startDate} max={form.dueDate || undefined} onChange={(v) => set({ startDate: v })} placeholder="Not set" clearable disabled={isPending || timelineLocked} />
           </FormField>
           <FormField label="Due Date" htmlFor="task-due">
-            <DatePicker id="task-due" value={form.dueDate} min={form.startDate || undefined} onChange={(v) => set({ dueDate: v })} placeholder="No due date" clearable disabled={isPending} />
+            <DatePicker id="task-due" value={form.dueDate} min={form.startDate || undefined} onChange={(v) => set({ dueDate: v })} placeholder="No due date" clearable disabled={isPending || timelineLocked} />
           </FormField>
         </div>
+        {timelineLocked && initialData && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5 sm:max-w-md">
+            <p className="text-xs text-muted-foreground">Timeline dates require approval to change.</p>
+            <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setTimelineReqOpen(true)} disabled={isPending}>
+              <CalendarClock className="h-3.5 w-3.5" /> Request Timeline Edit
+            </Button>
+          </div>
+        )}
       </FormSection>
+
+      {timelineLocked && initialData && (
+        <RequestTimelineEditDialog
+          key={`${initialData.id}-${toDayKey(initialData.startDate)}-${toDayKey(initialData.dueDate)}`}
+          open={timelineReqOpen}
+          onOpenChange={setTimelineReqOpen}
+          targetType="TASK"
+          targetId={initialData.id}
+          targetLabel={key ? `${key} · ${initialData.title}` : initialData.title}
+          currentStart={toDayKey(initialData.startDate)}
+          currentEnd={toDayKey(initialData.dueDate)}
+        />
+      )}
     </form>
   );
 }

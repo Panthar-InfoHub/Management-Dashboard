@@ -78,7 +78,7 @@ export async function recordClockIn(input: {
       where: { employeeId, kind: "WFH", status: "PENDING", startDate: { lte: date }, endDate: { gte: date } },
       select: { id: true },
     }),
-    db.employee.findUnique({ where: { id: employeeId }, select: { flexibleWfh: true } }),
+    db.employee.findUnique({ where: { id: employeeId }, select: { flexibleWfh: true, exemptAttendance: true } }),
     db.request.findFirst({
       where: { employeeId, status: "APPROVED", excuseLate: true, kind: { in: ["WFH", "ATTENDANCE_FIX"] }, startDate: { lte: date }, endDate: { gte: date } },
       select: { id: true },
@@ -103,6 +103,9 @@ export async function recordClockIn(input: {
     }
   }
 
+  if (person?.exemptAttendance) {
+    throw new UserError("Attendance is exempt for your account.");
+  }
   if (coverage?.kind === "LEAVE" && !coverage.halfDay) {
     throw new UserError(`You're on ${coverage.typeName ?? "leave"} today. Cancel the leave first if you're working.`);
   }

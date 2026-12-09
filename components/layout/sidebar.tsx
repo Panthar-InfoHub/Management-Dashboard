@@ -138,7 +138,7 @@ export function Sidebar({ collapsed, setCollapsed, isMobile, onNavigate }: { col
   const access = useAccess();
   const canViewRecords = access.can("employee:view-all");
   const canOpenSettings = access.isAdmin || access.can("leave:manage");
-  const canApprove = access.can("leave:approve") || access.leadsTeam;
+  const canApprove = access.can("leave:approve") || access.can("timeline:approve") || access.leadsTeam;
 
   return (
     <aside

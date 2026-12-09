@@ -62,7 +62,7 @@ export function MyUpdates({ today, history, openDate }: { today: UpdateFormData;
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium">Your Updates</h2>
-            <p className="text-xs text-muted-foreground tabular-nums">{historyStat(history.updates.length, history.workedDays, history.month)}</p>
+            <p className="text-xs text-muted-foreground tabular-nums">{historyStat(history.updates.length, history.workedDays, history.month, history.exemptAttendance)}</p>
           </div>
           <MonthNav monthKey={history.month} currentMonth={history.currentMonth} href={href} />
         </div>

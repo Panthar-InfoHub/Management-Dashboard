@@ -99,6 +99,10 @@ function collectIds(rows: AuditRowInput[]) {
     if (!isObj(changes)) return;
     for (const [k, v] of Object.entries(changes)) {
       if (byField[k]) addAll(ids[byField[k]], v);
+      else if (k === "targetId" && typeof v === "string") {
+        if (changes.targetType === "PROJECT") ids.projects.add(v);
+        else if (changes.targetType === "TASK") ids.tasks.add(v);
+      }
       else if (isObj(v)) walk(v); // { before: {...}, after: {...} }
     }
   };
@@ -293,11 +297,18 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
     switch (r.entity) {
       case "Request": {
         const q = L.requests.get(r.entityId);
+        const isTimeline = q?.kind === "TIMELINE_EDIT" || c.kind === "TIMELINE_EDIT";
         const kind = q ? q.leaveType ?? REQUEST_KIND_LABELS[q.kind] : str(c.kind) ? REQUEST_KIND_LABELS[c.kind as RequestKindValue] : "a";
         const half = q?.halfDay ? ` (${q.halfDay === "FIRST_HALF" ? "first half" : q.halfDay === "SECOND_HALF" ? "second half" : "half day"})` : "";
-        const what = `${kind}${half} request${q?.range ? ` for ${q.range}` : ""}`;
+        const what = isTimeline ? `${kind} request` : `${kind}${half} request${q?.range ? ` for ${q.range}` : ""}`;
         const whose = q ? `${q.who}’s ${what}` : `a deleted ${what}`;
         if (r.action === "create") {
+          if (isTimeline) {
+            const target = str(c.targetId)
+              ? f.value(str(c.targetType) === "PROJECT" ? "projectId" : "taskId", str(c.targetId))
+              : "timeline";
+            return { summary: `Requested timeline edit on ${target}`, details: f.lines(c, ["kind", "targetType", "targetId"]) };
+          }
           const range = q?.range || rangeLabel(str(c.start), str(c.end));
           return { summary: `Asked for ${kind}${half}${range ? ` on ${range}` : ""}`, details: typeof c.days === "number" && c.days > 0 ? [`${c.days} day${c.days === 1 ? "" : "s"}`] : [] };
         }
@@ -306,6 +317,7 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
             ...(str(c.lateOutcome) ? [`Counted as ${LATE_ARRIVAL_OUTCOME_LABELS[c.lateOutcome as LateArrivalOutcome] ?? c.lateOutcome}`] : []),
             ...(str(c.fixOutcome) ? [`Counted as ${FIX_OUTCOME_LABELS[c.fixOutcome as FixOutcome] ?? c.fixOutcome}`] : []),
             ...(c.excuseLate === true && !c.lateOutcome && !c.fixOutcome ? ["Late arrival excused"] : []),
+            ...(isTimeline ? f.lines(c, ["kind", "note"]) : []),
             ...note("Note", c.note),
           ];
           return { summary: `${r.action === "approved" ? "Approved" : "Rejected"} ${whose}`, details };
@@ -452,7 +464,8 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
 
       case "WeeklyReport": {
         const week = /^\d{4}-\d{2}-\d{2}$/.test(r.entityId) ? formatDate(r.entityId) : r.entityId;
-        return { summary: `Exported weekly report for week of ${week}`, details: f.lines(c) };
+        const verb = r.action === "create" ? "Generated" : r.action === "update" ? "Regenerated" : "Exported";
+        return { summary: `${verb} weekly report for week of ${week}`, details: f.lines(c) };
       }
 
       case "AuditLog":

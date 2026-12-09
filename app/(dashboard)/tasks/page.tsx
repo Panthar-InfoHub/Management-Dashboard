@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { getKanbanTasks, getTaskFilterDropdowns } from "@/features/tasks/queries";
 import { KanbanBoard } from "@/features/tasks/components/kanban-board";
 
-import { getCurrentEmployee } from "@/lib/auth";
+import { checkPermission, getCurrentEmployee } from "@/lib/auth";
 
 import { Suspense } from "react";
 import { PageHeader } from "@/components/ui/panel";
@@ -15,7 +15,7 @@ async function TasksDataAsync() {
   const filterOptionsPromise = getTaskFilterDropdowns();
 
   // Filters run in the browser, so the URL doesn't change what loads.
-  const employee = await getCurrentEmployee();
+  const [employee, canEditTimeline] = await Promise.all([getCurrentEmployee(), checkPermission("timeline:edit")]);
   const [tasks, filterOptions] = await Promise.all([
     getKanbanTasks(),
     filterOptionsPromise,
@@ -29,6 +29,7 @@ async function TasksDataAsync() {
         allowedTeams={filterOptions.teams} 
         allEmployees={filterOptions.employees}
         currentEmployeeId={employee.id}
+        canEditTimeline={canEditTimeline}
       />
     </div>
   );

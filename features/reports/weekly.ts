@@ -81,7 +81,7 @@ export async function getWeeklyReport(weekStart: string, now = new Date()) {
     }),
     db.task.findMany({
       where: { status: "DONE", completedAt: { gte: start, lt: end } },
-      select: { title: true, number: true, projectId: true, completionNote: true, project: { select: { key: true, name: true } }, assignees: { select: { id: true } } },
+      select: { title: true, number: true, projectId: true, ownerId: true, completionNote: true, project: { select: { key: true, name: true } }, assignees: { select: { id: true } } },
       orderBy: { completedAt: "asc" },
     }),
     db.task.count({ where: { status: "DONE", completedAt: { gte: prevStart, lt: start } } }),
@@ -118,7 +118,13 @@ export async function getWeeklyReport(weekStart: string, now = new Date()) {
   );
   const each = (ids: { id: string }[], fn: (r: PersonWeek) => void) => ids.forEach((a) => { const r = rows.get(a.id); if (r) fn(r); });
 
-  for (const t of done) each(t.assignees, (r) => r.done.push({ title: label(t), project: project(t), note: t.completionNote }));
+  for (const t of done) {
+    const owners =
+      t.ownerId && !t.assignees.some((a) => a.id === t.ownerId)
+        ? [...t.assignees, { id: t.ownerId }]
+        : t.assignees;
+    each(owners, (r) => r.done.push({ title: label(t), project: project(t), note: t.completionNote }));
+  }
   for (const t of active) each(t.assignees, (r) => r.inProgress.push({ title: label(t), project: project(t), status: t.status }));
   for (const t of open) if (todayKey(COMPANY_TZ, t.dueDate!) < today) each(t.assignees, (r) => r.overdue++);
   for (const i of closedIssues) each(i.assignees, (r) => r.closedIssues.push({ title: i.title, note: i.resolutionNote }));

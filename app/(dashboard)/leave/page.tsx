@@ -33,9 +33,16 @@ function LeaveSkeleton() {
 
 async function LeaveBody() {
   await connection();
-  const leave = await getMyLeave(await getCurrentEmployee());
+  const me = await getCurrentEmployee();
+  const leave = await getMyLeave(me);
   if (!leave) {
-    return <EmptyState icon={Plane} title="Leave isn't tracked for Super Admins" description="Approve other people's requests from Approvals." />;
+    return (
+      <EmptyState
+        icon={Plane}
+        title={me.role === "SUPER_ADMIN" ? "Leave isn't tracked for Super Admins" : "Attendance & leave are exempt for your account"}
+        description={me.role === "SUPER_ADMIN" ? "Approve other people's requests from Approvals." : "Leave balances aren't tracked when attendance is exempt."}
+      />
+    );
   }
 
   return (

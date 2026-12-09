@@ -26,9 +26,9 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
   // The tapped tab lights up at once, before its page arrives.
   const pathname = pendingHref ?? currentPath;
   const access = useAccess();
-  // Super Admins don't clock in or take leave; approvers get their inbox.
-  const tracked = access.role !== "SUPER_ADMIN";
-  const canApprove = access.can("leave:approve") || access.leadsTeam;
+  // Super Admins and attendance-exempt members don't clock in or take leave; approvers get their inbox.
+  const tracked = access.role !== "SUPER_ADMIN" && !access.exemptAttendance;
+  const canApprove = access.can("leave:approve") || access.can("timeline:approve") || access.leadsTeam;
 
   const tabs: Tab[] = [
     { label: "Home", href: "/", icon: LayoutDashboard },

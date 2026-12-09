@@ -175,12 +175,14 @@ export function KanbanBoard({
   allowedTeams = [],
   allEmployees = [],
   currentEmployeeId,
+  canEditTimeline = false,
 }: {
   initialTasks: Task[];
   allowedProjects?: { id: string; name: string }[];
   allowedTeams?: { id: string; name: string }[];
   allEmployees?: Person[];
   currentEmployeeId: string;
+  canEditTimeline?: boolean;
 }) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -518,7 +520,7 @@ export function KanbanBoard({
       </div>
 
       {view === "list" ? (
-        <TaskListView tasks={filtered} employees={allEmployees} />
+        <TaskListView tasks={filtered} employees={allEmployees} canEditTimeline={canEditTimeline} />
       ) : (
         <div className="-mx-4 flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 sm:pb-4 md:snap-none">
           {columns.map((col) => {

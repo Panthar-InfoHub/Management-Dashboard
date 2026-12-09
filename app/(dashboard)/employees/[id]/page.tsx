@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { EmployeeProfileClient } from "@/features/employees/components/employee-profile-client";
 import { db } from "@/lib/db";
 import { canActOnEmployee, canAssignRoles, canManageAccess, tracksAttendance } from "@/features/access/roles";
+import { activeGrantWhere } from "@/features/access/permissions";
 import { getBalances } from "@/features/leave/queries";
 import { todayKey } from "@/features/attendance/calendar";
 import { LeaveBalancePanel } from "@/features/employees/components/leave-balance-panel";
@@ -68,7 +69,7 @@ async function EmployeeProfileDataAsync({ id }: { id: string }) {
     ? await Promise.all([
         db.accessPreset.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, description: true, permissions: true } }),
         db.employeeAccessPreset.findMany({ where: { employeeId: id }, select: { presetId: true } }),
-        db.employeePermission.findMany({ where: { employeeId: id, projectId: null }, select: { permission: true } }),
+        db.employeePermission.findMany({ where: { employeeId: id, projectId: null, ...activeGrantWhere() }, select: { permission: true } }),
       ]).then(([presets, assigned, grants]) => ({
         presets,
         assignedPresetIds: assigned.map((a) => a.presetId),
@@ -76,23 +77,24 @@ async function EmployeeProfileDataAsync({ id }: { id: string }) {
       }))
     : null;
 
-  // HR view of the leave balance (not for Super Admins, who aren't tracked, or yourself).
+  // HR view of the leave balance (not for Super Admins or attendance-exempt members, or yourself).
   const leaveYear = Number(todayKey("Asia/Kolkata").slice(0, 4));
   const leaveBalances =
-    canManageLeave && tracksAttendance(employee.role) && employee.id !== currentEmployee.id && mayActOn
+    canManageLeave && tracksAttendance(employee) && employee.id !== currentEmployee.id && mayActOn
       ? await getBalances(employee.id, leaveYear)
       : null;
 
   const [teams, checklist] = await Promise.all([
     canUpdate && mayActOn ? db.team.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }) : Promise.resolve([]),
-    canOffboard && mayActOn && employee.status === "ACTIVE" && employee.id !== currentEmployee.id ? getOffboardingChecklist(employee.id, employee.role) : Promise.resolve(null),
+    canOffboard && mayActOn && employee.status === "ACTIVE" && employee.id !== currentEmployee.id ? getOffboardingChecklist(employee.id, employee) : Promise.resolve(null),
   ]);
 
   return (
     <EmployeeProfileClient
       employee={JSON.parse(JSON.stringify(employee))}
       canEdit={canUpdate && mayActOn}
-      canSetFlexibleWfh={canUpdate && mayActOn && employee.id !== currentEmployee.id && tracksAttendance(employee.role)}
+      canSetFlexibleWfh={canUpdate && mayActOn && employee.id !== currentEmployee.id && tracksAttendance(employee)}
+      canSetExemptAttendance={canUpdate && mayActOn && employee.id !== currentEmployee.id && employee.role !== "SUPER_ADMIN"}
       canAssignRoles={canAssignRoles(currentEmployee.role) && employee.id !== currentEmployee.id}
       canOffboard={canOffboard && mayActOn && employee.id !== currentEmployee.id}
       access={access}

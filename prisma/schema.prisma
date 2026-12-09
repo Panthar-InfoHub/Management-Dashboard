@@ -88,7 +88,9 @@ model Employee {
   role           Role           @default(MEMBER)
   employmentType EmploymentType @default(FULL_TIME)
   /// Can work from home without a request: clock-in at the office records Present, anywhere else WFH.
-  flexibleWfh    Boolean        @default(false)
+  flexibleWfh      Boolean        @default(false)
+  /// Exempt from attendance tracking and daily-update counts; may still post/edit daily updates anytime.
+  exemptAttendance Boolean        @default(false)
   status      EmployeeStatus @default(ACTIVE)
   designation String?        // e.g. "Senior Frontend Engineer"
   phone       String?
@@ -144,6 +146,7 @@ model Employee {
   issueTrackerAccess   IssueTrackerMember[]
   reportedIssues       Issue[]              @relation("IssueReporter")
   assignedIssues       Issue[]              @relation("IssueAssignees")
+  generatedReports     WeeklyReport[]
   
   exitDate DateTime? // Null means currently active
 
@@ -199,8 +202,9 @@ model Project {
 
   tasks   Task[]
   members ProjectMember[]
-  delegatedPerms EmployeePermission[] // Permissions specifically scoped to this project
-  issueTrackers  IssueTracker[]
+  delegatedPerms   EmployeePermission[] // Permissions specifically scoped to this project
+  issueTrackers    IssueTracker[]
+  timelineRequests Request[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -264,8 +268,9 @@ model Task {
   creatorId  String
   creator    Employee  @relation("TaskCreator", fields: [creatorId], references: [id])
 
-  comments Comment[]
-  dailyUpdates DailyUpdate[] @relation("DailyUpdateTasks")
+  comments         Comment[]
+  dailyUpdates     DailyUpdate[] @relation("DailyUpdateTasks")
+  timelineRequests Request[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -464,6 +469,8 @@ enum RequestKind {
   ATTENDANCE_FIX
   /// "I was / will be late": once approved the day isn't a half day; the clock-in time is kept.
   LATE_ARRIVAL
+  /// Request to change a project's or main task's timeline dates; approver may adjust dates on approval.
+  TIMELINE_EDIT
 }
 
 enum RequestStatus {
@@ -640,12 +647,25 @@ model Request {
   fixCheckIn   DateTime?
   fixCheckOut  DateTime?
   /// LATE_ARRIVAL asked before clocking in: "I'll arrive by". A later clock-in (past the office grace) isn't covered.
-  arriveBy     DateTime?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  arriveBy           DateTime?
+  /// TIMELINE_EDIT only: target Project or main Task, plus before / requested / approved dates.
+  projectId          String?
+  project            Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taskId             String?
+  task               Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  previousStartDate  DateTime?      @db.Date
+  previousEndDate    DateTime?      @db.Date
+  requestedStartDate DateTime?      @db.Date
+  requestedEndDate   DateTime?      @db.Date
+  approvedStartDate  DateTime?      @db.Date
+  approvedEndDate    DateTime?      @db.Date
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   @@index([status, createdAt])
   @@index([employeeId, startDate])
+  @@index([projectId])
+  @@index([taskId])
 }
 
 // ── Team membership ──
@@ -791,4 +811,19 @@ model Issue {
 
   @@unique([trackerId, number])
   @@index([trackerId, status])
+}
+
+/// Stored weekly report (structured data only; generated once and reused).
+model WeeklyReport {
+  weekStart     String    @id // Monday "YYYY-MM-DD"
+  label         String
+  partial       Boolean   @default(false)
+  model         String?
+  summary       String?
+  totals        Json      // { tasksDone, tasksDonePrev, issuesClosed, updates, people }
+  people        Json      // { raw: PersonWeek[], written: Record<string, { text: string; ai: boolean }> }
+  generatedById String?
+  generatedBy   Employee? @relation(fields: [generatedById], references: [id], onDelete: SetNull)
+  generatedAt   DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }

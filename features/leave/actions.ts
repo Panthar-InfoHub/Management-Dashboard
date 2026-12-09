@@ -7,10 +7,10 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentEmployee, type AuthEmployee } from "@/lib/auth";
 import { canActOnEmployee, tracksAttendance } from "@/features/access/roles";
-import { hasPermission } from "@/features/access/permissions";
+import { findEmployeesWithPermission, hasPermission } from "@/features/access/permissions";
 import { audit } from "@/lib/audit";
 import { dayKindsBetween, getOfficeFor } from "@/features/attendance/queries";
-import { eachDateKey, fromDateKey, minutesOfDay, parseHHmm, todayKey, zonedDateTime } from "@/features/attendance/calendar";
+import { eachDateKey, endOfDayAt, fromDateKey, minutesOfDay, parseHHmm, startOfDayAt, todayKey, toDateKey, zonedDateTime } from "@/features/attendance/calendar";
 import { excusedStatus, fixOutcomeFields, lateCutoffMinutes, formatTime, to12h, lateArrivalFields, FIX_OUTCOME_LABELS, LATE_ARRIVAL_OUTCOME_LABELS, type FixOutcome, type LateArrivalOutcome } from "@/features/attendance/rules";
 import { planAttendanceFix } from "@/features/attendance/fix";
 import { availableDays, requestDays, MAX_REQUEST_SPAN_DAYS, REQUEST_KIND_LABELS, type RequestKindValue } from "@/features/leave/rules";
@@ -50,25 +50,14 @@ function rangeLabel(start: string, end: string) {
 
 /** Leads of every team they're in, plus HR-style approvers (leave:approve); admins if nobody else. Never the requester. */
 async function findApprovers(requesterId: string): Promise<string[]> {
-  const lead = await leadsOf(requesterId);
+  const [lead, granted] = await Promise.all([
+    leadsOf(requesterId),
+    findEmployeesWithPermission("leave:approve", { excludeId: requesterId, includeAdmins: false }),
+  ]);
 
-  const granted = await db.employee.findMany({
-    where: {
-      status: "ACTIVE",
-      id: { not: requesterId },
-      role: "MEMBER",
-      OR: [
-        { accessPresets: { some: { preset: { permissions: { has: "leave:approve" } } } } },
-        { employeePermissions: { some: { permission: "leave:approve", projectId: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } } },
-      ],
-    },
-    select: { id: true },
-  });
-
-  let ids = [...new Set([...lead, ...granted.map((g) => g.id)])];
+  const ids = [...new Set([...lead, ...granted])];
   if (ids.length === 0) {
-    const admins = await db.employee.findMany({ where: { status: "ACTIVE", role: { in: ["ADMIN", "SUPER_ADMIN"] }, id: { not: requesterId } }, select: { id: true } });
-    ids = admins.map((a) => a.id);
+    return findEmployeesWithPermission("leave:approve", { excludeId: requesterId, includeAdmins: true });
   }
   return ids;
 }
@@ -98,7 +87,9 @@ async function notify(recipientIds: string[], title: string, message: string, ac
 
 async function requireTracked(): Promise<AuthEmployee> {
   const employee = await getCurrentEmployee();
-  if (!tracksAttendance(employee.role)) throw new UserError("Super Admins don't use leave or attendance requests.");
+  if (!tracksAttendance(employee)) {
+    throw new UserError(employee.role === "SUPER_ADMIN" ? "Super Admins don't use leave or attendance requests." : "Attendance is exempt for your account.");
+  }
   return employee;
 }
 
@@ -267,14 +258,18 @@ export async function cancelRequestAction(requestId: string) {
   const request = await db.request.findUnique({ where: { id: requestId } });
   if (!request || request.employeeId !== employee.id) throw new UserError("Request not found.");
 
-  const office = await getOfficeFor(employee);
-  const today = todayKey(office.timezone);
   const startKey = request.startDate.toISOString().slice(0, 10);
-  const cancellable = request.status === "PENDING" || (request.status === "APPROVED" && startKey > today);
-  if (!cancellable) throw new UserError("Only pending requests, or approved ones that haven't started, can be cancelled.");
-  if (request.kind === "WFH" && request.status === "PENDING") {
-    const clockedIn = await db.attendance.count({ where: { employeeId: employee.id, date: { gte: request.startDate, lte: request.endDate }, awaitingWfh: true } });
-    if (clockedIn) throw new UserError("You've already clocked in from home under this request, so it needs a decision. Ask your approver to approve or reject it.");
+  if (request.kind === "TIMELINE_EDIT") {
+    if (request.status !== "PENDING") throw new UserError("Only pending timeline requests can be cancelled.");
+  } else {
+    const office = await getOfficeFor(employee);
+    const today = todayKey(office.timezone);
+    const cancellable = request.status === "PENDING" || (request.status === "APPROVED" && startKey > today);
+    if (!cancellable) throw new UserError("Only pending requests, or approved ones that haven't started, can be cancelled.");
+    if (request.kind === "WFH" && request.status === "PENDING") {
+      const clockedIn = await db.attendance.count({ where: { employeeId: employee.id, date: { gte: request.startDate, lte: request.endDate }, awaitingWfh: true } });
+      if (clockedIn) throw new UserError("You've already clocked in from home under this request, so it needs a decision. Ask your approver to approve or reject it.");
+    }
   }
 
   await db.$transaction(async (tx) => {
@@ -286,6 +281,11 @@ export async function cancelRequestAction(requestId: string) {
 
   audit({ actorId: employee.id, entity: "Request", entityId: requestId, action: "cancel", changes: { from: request.status } });
   refresh();
+  if (request.projectId) revalidatePath(`/projects/${request.projectId}`);
+  if (request.taskId) {
+    revalidatePath(`/tasks/${request.taskId}`);
+    revalidatePath(`/tasks/${request.taskId}/edit`);
+  }
   return { success: true };
 }
 
@@ -399,15 +399,113 @@ export async function decideRequestAction(
   requestId: string,
   decision: "APPROVE" | "REJECT",
   note?: string | null,
-  opts: { excuseLate?: boolean; fixOutcome?: FixOutcome; lateOutcome?: LateArrivalOutcome } = {},
+  opts: { excuseLate?: boolean; fixOutcome?: FixOutcome; lateOutcome?: LateArrivalOutcome; timelineStartDate?: string | null; timelineEndDate?: string | null } = {},
 ) {
   const actor = await getCurrentEmployee();
-  const request = await db.request.findUnique({ where: { id: requestId }, include: { leaveType: true } });
+  const request = await db.request.findUnique({
+    where: { id: requestId },
+    include: {
+      leaveType: true,
+      project: { select: { id: true, name: true, key: true } },
+      task: { select: { id: true, title: true, number: true, projectId: true, parentId: true, project: { select: { key: true } } } },
+    },
+  });
   if (!request) throw new UserError("Request not found.");
   if (request.employeeId === actor.id) throw new UserError("You can't decide your own request.");
-  if (!(await canDecideFor(actor, request.employeeId))) throw new UserError("You can't decide requests for this person.");
+  if (request.kind === "TIMELINE_EDIT") {
+    if (!(await hasPermission(actor, "timeline:approve"))) throw new UserError("You don't have permission to approve timeline requests.");
+  } else if (!(await canDecideFor(actor, request.employeeId))) {
+    throw new UserError("You can't decide requests for this person.");
+  }
   if (request.status !== "PENDING") throw new UserError(`This request is already ${request.status.toLowerCase()}.`);
   const decisionNote = note?.trim().slice(0, 500) || null;
+
+  if (request.kind === "TIMELINE_EDIT") {
+    const reqStartKey = request.requestedStartDate ? toDateKey(request.requestedStartDate) : null;
+    const reqEndKey = request.requestedEndDate ? toDateKey(request.requestedEndDate) : null;
+    const finalStartKey = decision === "APPROVE"
+      ? (opts.timelineStartDate !== undefined ? (opts.timelineStartDate || null) : reqStartKey)
+      : null;
+    const finalEndKey = decision === "APPROVE"
+      ? (opts.timelineEndDate !== undefined ? (opts.timelineEndDate || null) : reqEndKey)
+      : null;
+
+    if (decision === "APPROVE") {
+      if (finalStartKey) fromDateKey(finalStartKey);
+      if (finalEndKey) fromDateKey(finalEndKey);
+      if (finalStartKey && finalEndKey && finalEndKey < finalStartKey) {
+        throw new UserError("The end date is before the start date.");
+      }
+      if (!request.projectId && !request.taskId) throw new UserError("Timeline target not found.");
+      if (request.task && request.task.parentId) throw new UserError("Subtask timelines don't require approval.");
+    }
+
+    await db.$transaction(async (tx) => {
+      const updated = await tx.request.updateMany({
+        where: { id: requestId, status: "PENDING" },
+        data: {
+          status: decision === "APPROVE" ? "APPROVED" : "REJECTED",
+          decidedById: actor.id,
+          decidedAt: new Date(),
+          decisionNote,
+          ...(decision === "APPROVE" && {
+            approvedStartDate: finalStartKey ? fromDateKey(finalStartKey) : null,
+            approvedEndDate: finalEndKey ? fromDateKey(finalEndKey) : null,
+          }),
+        },
+      });
+      if (updated.count === 0) throw new UserError("Someone else just decided this request.");
+
+      if (decision === "APPROVE") {
+        const startDate = finalStartKey ? startOfDayAt(finalStartKey) : null;
+        const endDate = finalEndKey ? endOfDayAt(finalEndKey) : null;
+        if (request.projectId) {
+          await tx.project.update({ where: { id: request.projectId }, data: { startDate, endDate } });
+        } else if (request.taskId) {
+          await tx.task.update({ where: { id: request.taskId }, data: { startDate, dueDate: endDate } });
+        }
+      }
+    });
+
+    const targetUrl = request.projectId ? `/projects/${request.projectId}` : request.taskId ? `/tasks/${request.taskId}` : "/approvals";
+    const targetName = request.project
+      ? (request.project.key ? `${request.project.key} · ${request.project.name}` : request.project.name)
+      : request.task
+        ? request.task.title
+        : "timeline";
+    const adjusted = decision === "APPROVE" && (finalStartKey !== reqStartKey || finalEndKey !== reqEndKey);
+    const verb = decision === "APPROVE" ? "approved" : "rejected";
+    const fmtKey = (k: string | null) => (k ? rangeLabel(k, k) : "not set");
+    await notify(
+      [request.employeeId],
+      `Timeline edit ${verb}`,
+      decision === "APPROVE"
+        ? `${actor.firstName} ${actor.lastName} ${adjusted ? "adjusted and approved" : "approved"} the timeline for ${targetName} (Start: ${fmtKey(finalStartKey)}, Due: ${fmtKey(finalEndKey)})${decisionNote ? `: ${decisionNote}` : "."}`
+        : `${actor.firstName} ${actor.lastName} rejected your timeline edit request for ${targetName}${decisionNote ? `: ${decisionNote}` : "."}`,
+      targetUrl,
+    );
+    audit({
+      actorId: actor.id,
+      entity: "Request",
+      entityId: requestId,
+      action: verb,
+      changes: {
+        kind: "TIMELINE_EDIT",
+        note: decisionNote,
+        requested: { startDate: reqStartKey, endDate: reqEndKey },
+        ...(decision === "APPROVE" && { approved: { startDate: finalStartKey, endDate: finalEndKey }, adjusted }),
+      },
+    });
+    refresh();
+    revalidatePath("/projects");
+    revalidatePath("/tasks");
+    if (request.projectId) revalidatePath(`/projects/${request.projectId}`);
+    if (request.taskId) {
+      revalidatePath(`/tasks/${request.taskId}`);
+      revalidatePath(`/tasks/${request.taskId}/edit`);
+    }
+    return { success: true };
+  }
   // Only WFH requests excuse lateness this way (also for clock-ins after approval);
   // an attendance fix records the status the approver picks instead.
   const excuseLateWfh = decision === "APPROVE" && !!opts.excuseLate && request.kind === "WFH";
@@ -493,7 +591,12 @@ export async function undoDecisionAction(requestId: string, note: string) {
   const request = await db.request.findUnique({ where: { id: requestId } });
   if (!request) throw new UserError("Request not found.");
   if (request.employeeId === actor.id) throw new UserError("You can't change a decision on your own request.");
-  if (!(await canDecideFor(actor, request.employeeId))) throw new UserError("You can't change decisions for this person.");
+  if (request.kind === "TIMELINE_EDIT") {
+    if (!(await hasPermission(actor, "timeline:approve"))) throw new UserError("You can't change decisions on timeline requests.");
+    if (request.status === "APPROVED") throw new UserError("An approved timeline edit already changed the dates. Edit the timeline directly instead.");
+  } else if (!(await canDecideFor(actor, request.employeeId))) {
+    throw new UserError("You can't change decisions for this person.");
+  }
   if (request.status !== "APPROVED" && request.status !== "REJECTED") throw new UserError("Only approved or rejected requests can be undone.");
   if (request.kind === "ATTENDANCE_FIX" && request.status === "APPROVED") {
     throw new UserError("An approved time correction already changed the day. Use Team Day → Edit to change it.");
@@ -590,9 +693,9 @@ export async function adjustBalanceAction(input: { employeeId: string; leaveType
   if (!(await hasPermission(actor, "leave:manage"))) throw new UserError("You don't have permission to adjust leave balances.");
   if (input.employeeId === actor.id) throw new UserError("You can't adjust your own balance. Ask another admin.");
 
-  const target = await db.employee.findUnique({ where: { id: input.employeeId }, select: { role: true, firstName: true } });
+  const target = await db.employee.findUnique({ where: { id: input.employeeId }, select: { role: true, exemptAttendance: true, firstName: true } });
   if (!target) throw new UserError("Employee not found.");
-  if (!tracksAttendance(target.role)) throw new UserError("Super Admins don't have leave balances.");
+  if (!tracksAttendance(target)) throw new UserError(target.role === "SUPER_ADMIN" ? "Super Admins don't have leave balances." : "Attendance-exempt members don't have leave balances.");
   if (!canActOnEmployee(actor.role, target.role)) throw new UserError("Only Super Admins can change an Admin's balance.");
 
   const delta = Number(input.delta);

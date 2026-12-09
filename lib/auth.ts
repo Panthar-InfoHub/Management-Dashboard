@@ -12,7 +12,7 @@ import type { Employee } from "@/lib/generated/prisma";
 
 export type AuthEmployee = Pick<
   Employee,
-  "id" | "clerkId" | "email" | "firstName" | "lastName" | "role" | "status" | "teamId" | "avatarUrl" | "designation" | "officeId"
+  "id" | "clerkId" | "email" | "firstName" | "lastName" | "role" | "status" | "teamId" | "avatarUrl" | "designation" | "officeId" | "exemptAttendance"
 >;
 
 import { cache } from "react";
@@ -36,7 +36,7 @@ async function resolveSignedInEmployee(): Promise<AuthEmployee> {
     select: {
       id: true, clerkId: true, email: true, firstName: true,
       lastName: true, role: true, status: true, teamId: true,
-      avatarUrl: true, designation: true, officeId: true,
+      avatarUrl: true, designation: true, officeId: true, exemptAttendance: true,
     },
   });
 
@@ -72,7 +72,7 @@ async function resolveSignedInEmployee(): Promise<AuthEmployee> {
         select: {
           id: true, clerkId: true, email: true, firstName: true,
           lastName: true, role: true, status: true, teamId: true,
-          avatarUrl: true, designation: true, officeId: true,
+          avatarUrl: true, designation: true, officeId: true, exemptAttendance: true,
         }
       });
       console.info("[auth] Linked an invited profile to its sign-in account");

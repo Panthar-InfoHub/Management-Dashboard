@@ -31,9 +31,9 @@ export async function editAttendanceDayAction(input: {
   if (!(await hasPermission(actor, "attendance:edit"))) throw new UserError("You don't have permission to edit attendance.");
   if (input.employeeId === actor.id) throw new UserError("You can't edit your own attendance. Ask another admin, or send a time correction.");
 
-  const target = await db.employee.findUnique({ where: { id: input.employeeId }, select: { role: true, firstName: true, lastName: true } });
+  const target = await db.employee.findUnique({ where: { id: input.employeeId }, select: { role: true, exemptAttendance: true, firstName: true, lastName: true } });
   if (!target) throw new UserError("Employee not found.");
-  if (!tracksAttendance(target.role)) throw new UserError("Super Admins aren't tracked.");
+  if (!tracksAttendance(target)) throw new UserError(target.role === "SUPER_ADMIN" ? "Super Admins aren't tracked." : "This member is exempt from attendance.");
   if (!canActOnEmployee(actor.role, target.role)) throw new UserError("Only Super Admins can edit an Admin's attendance.");
 
   if (!EDITABLE_STATUSES.includes(input.status)) throw new UserError("Choose Present, Late, Half Day, WFH or Absent.");

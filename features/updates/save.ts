@@ -17,7 +17,7 @@ import { UPDATE_MAX_ISSUES, UPDATE_MAX_LENGTH, UPDATE_MAX_TASKS, canPostOn } fro
  * safe to show.
  */
 export async function saveDailyUpdate(input: {
-  employee: Pick<AuthEmployee, "id" | "role">;
+  employee: Pick<AuthEmployee, "id" | "role" | "exemptAttendance">;
   dateKey: string;
   body: unknown;
   taskIds?: unknown;

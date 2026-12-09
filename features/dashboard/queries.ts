@@ -46,7 +46,7 @@ export async function getKpis(employee: AuthEmployee) {
       (SELECT COUNT(*) FROM "Task" t, bounds b WHERE t.status = 'DONE' AND t."completedAt" >= b.week_start AND ${scope}) AS "doneThisWeek",
       (SELECT COUNT(*) FROM "Task" t, bounds b WHERE t.status = 'DONE' AND t."completedAt" >= b.week_start - INTERVAL '7 days' AND t."completedAt" < b.week_start AND ${scope}) AS "doneLastWeek",
       (SELECT COUNT(*) FROM "Project" p WHERE p.status = 'ACTIVE' AND (${org} OR p."leadId" = ${employee.id} OR EXISTS (SELECT 1 FROM "ProjectMember" pm WHERE pm."projectId" = p.id AND pm."employeeId" = ${employee.id}))) AS "activeProjects",
-      (SELECT COUNT(*) FROM "Employee" e WHERE e.status = 'ACTIVE' AND e.role <> 'SUPER_ADMIN') AS "people"
+      (SELECT COUNT(*) FROM "Employee" e WHERE e.status = 'ACTIVE' AND e.role <> 'SUPER_ADMIN' AND e."exemptAttendance" = false) AS "people"
   `;
   const n = (k: string) => Number(row?.[k] ?? 0);
   return {
@@ -240,8 +240,24 @@ export async function getRecentlyDone(employee: AuthEmployee) {
 export async function getPendingApprovals(employee: AuthEmployee) {
   const scope = await getApproverScope(employee);
   if (!scope) return null;
-  const who = { id: { not: employee.id }, ...(scope.all ? {} : inAnyTeam(scope.teamIds)) };
-  const groups = await db.request.groupBy({ by: ["kind"], where: { status: "PENDING", employee: who }, _count: true });
+  const leaveWho = scope.leave ? { id: { not: employee.id }, ...(scope.leave.all ? {} : inAnyTeam(scope.leave.teamIds)) } : null;
+  const where = {
+    status: "PENDING" as const,
+    OR: [
+      ...(leaveWho ? [{ kind: { not: "TIMELINE_EDIT" as const }, employee: leaveWho }] : []),
+      ...(scope.timeline ? [{ kind: "TIMELINE_EDIT" as const, employeeId: { not: employee.id } }] : []),
+    ],
+  };
+  const groups = await db.request.groupBy({ by: ["kind"], where, _count: true });
   const get = (k: string) => groups.find((g) => g.kind === k)?._count ?? 0;
-  return { leave: get("LEAVE"), wfh: get("WFH"), fixes: get("ATTENDANCE_FIX"), lateArrivals: get("LATE_ARRIVAL"), total: groups.reduce((s, g) => s + g._count, 0) };
+  return {
+    leave: get("LEAVE"),
+    wfh: get("WFH"),
+    fixes: get("ATTENDANCE_FIX"),
+    lateArrivals: get("LATE_ARRIVAL"),
+    timelineEdits: get("TIMELINE_EDIT"),
+    hasLeaveScope: !!scope.leave,
+    hasTimelineScope: scope.timeline,
+    total: groups.reduce((s, g) => s + g._count, 0),
+  };
 }

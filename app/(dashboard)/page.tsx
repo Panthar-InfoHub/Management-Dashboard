@@ -89,10 +89,15 @@ async function Stages({ employee }: { employee: AuthEmployee }) {
       {approvals && (
         <Panel title="Waiting for Your Approval" action={{ href: "/approvals", label: "Open" }} bodyClassName="pb-1">
           <StatList items={[
-            { label: "Leave requests", value: approvals.leave, href: "/approvals" },
-            { label: "Work from home", value: approvals.wfh, href: "/approvals" },
-            { label: "Time corrections", value: approvals.fixes, href: "/approvals" },
-            { label: "Late arrivals", value: approvals.lateArrivals, href: "/approvals" },
+            ...(approvals.hasLeaveScope ? [
+              { label: "Leave requests", value: approvals.leave, href: "/approvals" },
+              { label: "Work from home", value: approvals.wfh, href: "/approvals" },
+              { label: "Time corrections", value: approvals.fixes, href: "/approvals" },
+              { label: "Late arrivals", value: approvals.lateArrivals, href: "/approvals" },
+            ] : []),
+            ...(approvals.hasTimelineScope ? [
+              { label: "Timeline edits", value: approvals.timelineEdits, href: "/approvals" },
+            ] : []),
           ]} />
         </Panel>
       )}
@@ -171,7 +176,7 @@ async function Announcements({ employee }: { employee: AuthEmployee }) {
 }
 
 async function Clock({ employee }: { employee: AuthEmployee }) {
-  if (!tracksAttendance(employee.role)) return null;
+  if (!tracksAttendance(employee)) return null;
   const today = await getMyToday(employee);
   return today ? <ClockCard today={today} /> : null;
 }

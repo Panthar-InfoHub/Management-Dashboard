@@ -3,6 +3,7 @@ import { UserError } from "@/lib/errors";
 import { computeProgress } from "@/features/projects/progress";
 import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
+import { activeGrantWhere, projectsWithPermission } from "@/features/access/permissions";
 
 export async function getProjectsList() {
   // Admins and managers see all projects; others the ones they lead or are on.
@@ -21,11 +22,12 @@ export async function getProjectsList() {
   return withTaskCounts(projects);
 }
 
-/** Projects the signed-in person can see: all with project:update, else the ones they lead or are on. */
+/** Projects the signed-in person can see: all with project:update, else led/granted/member. */
 async function visibleProjectsWhere() {
   const employee = await getCurrentEmployee();
-  if (await checkPermission("project:update")) return {};
-  return { OR: [{ members: { some: { employeeId: employee.id } } }, { leadId: employee.id }] };
+  const managed = await projectsWithPermission(employee, ["project:update"]);
+  if (!managed.OR) return {};
+  return { OR: [...managed.OR, { members: { some: { employeeId: employee.id } } }] };
 }
 
 /** Adds task counts and progress: one grouped query for all the projects, not one per project. */
@@ -93,8 +95,22 @@ export async function getProjectById(projectId: string) {
         orderBy: { updatedAt: "desc" }
       },
       delegatedPerms: {
+        where: activeGrantWhere(),
         select: { id: true, employeeId: true, permission: true, grantedBy: true }
-      }
+      },
+      timelineRequests: {
+        where: { kind: "TIMELINE_EDIT", status: "PENDING" },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          employeeId: true,
+          requestedStartDate: true,
+          requestedEndDate: true,
+          reason: true,
+          createdAt: true,
+          employee: { select: { firstName: true, lastName: true } },
+        },
+      },
     }
   });
 

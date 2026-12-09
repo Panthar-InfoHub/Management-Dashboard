@@ -8,14 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Shield, ShieldCheck } from "lucide-react";
 import { grantProjectPermissionAction as grantPermissionAction, revokeProjectPermissionAction as revokePermissionAction } from "@/features/access/actions";
-
-// The subset of permissions that make sense to scope to a project
-const PROJECT_SCOPED_PERMS = [
-  { id: "task:create", label: "Create Tasks" },
-  { id: "task:update", label: "Update Tasks" },
-  { id: "task:delete", label: "Delete Tasks" },
-  { id: "task:assign", label: "Assign Tasks" }
-];
+import { PROJECT_SCOPED_PERMISSION_ITEMS } from "@/features/access/permission-list";
 
 interface MemberPermissionsDialogProps {
   open: boolean;
@@ -71,7 +64,7 @@ export function MemberPermissionsDialog({
           </p>
 
           <div className="space-y-2 mt-4">
-            {PROJECT_SCOPED_PERMS.map(perm => {
+            {PROJECT_SCOPED_PERMISSION_ITEMS.map(perm => {
               const hasPerm = activePermIds.includes(perm.id);
               
               return (

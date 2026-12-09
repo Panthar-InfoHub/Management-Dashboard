@@ -4,7 +4,7 @@ import { useMemo, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
-import { Check, ChevronDown, Link2, MoreHorizontal, Pencil, UserPlus, X } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Link2, MoreHorizontal, Pencil, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import type { TaskDetail } from "@/features/tasks/queries";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,8 @@ import {
 import { TaskComments } from "@/features/tasks/components/task-comments";
 import { NewSubtaskDialog } from "@/features/tasks/components/new-subtask-dialog";
 import { DoneNoteDialog } from "@/features/tasks/components/done-note-dialog";
+import { RequestTimelineEditDialog } from "@/features/projects/components/timeline-request-dialog";
+import { cancelRequestAction } from "@/features/leave/actions";
 import { PriorityIcon, PRIORITY_META, STATUS_META, StatusIcon, TASK_PRIORITIES, TASK_STATUSES } from "@/features/tasks/components/task-icons";
 import {
   cancelTaskAction, deleteTaskAction, restoreTaskAction, setTaskAssigneesAction, setTaskBlockerAction, setTaskDueDateAction,
@@ -43,7 +45,7 @@ type SubtaskPatch = { id: string } & Partial<Pick<SubtaskNode, "status" | "assig
 const fullName = (p: Person) => `${p.firstName} ${p.lastName}`.trim();
 const fmtDate = (v: string | Date | null | undefined) =>
   v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
-const dateKey = (v: string | Date | null | undefined) => (v ? new Date(v).toISOString().slice(0, 10) : "");
+const dateKey = (v: string | Date | null | undefined) => (v ? new Date(v).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
 
 // ─── Small building blocks ───
 
@@ -216,6 +218,8 @@ export function TaskDetailClient({
   viewer,
   canEditDetails = true,
   canEditStatus = true,
+  canEditTimeline = false,
+  canRequestTimeline = false,
   canDelete = false,
   canCancel = false,
   canOpenProject = true,
@@ -229,6 +233,8 @@ export function TaskDetailClient({
   viewer: Person;
   canEditDetails?: boolean;
   canEditStatus?: boolean;
+  canEditTimeline?: boolean;
+  canRequestTimeline?: boolean;
   canDelete?: boolean;
   /** Owner, creator or project lead. */
   canCancel?: boolean;
@@ -246,6 +252,7 @@ export function TaskDetailClient({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [timelineReqOpen, setTimelineReqOpen] = useState(false);
 
   const children = useMemo(() => subtasks.filter((t) => t.parentId === task.id), [subtasks, task.id]);
   const counted = children.filter((t) => t.status !== "CANCELLED");
@@ -525,13 +532,45 @@ export function TaskDetailClient({
                 <PriorityMenu priority={task.priority} disabled={!canEditDetails || isPending} onChange={changePriority} />
               </Prop>
               <Prop label="Due date">
-                {canEditDetails && !isClosed ? (
+                {canEditDetails && canEditTimeline && !isClosed ? (
                   <DatePicker value={dateKey(task.dueDate)} min={dateKey(task.startDate) || undefined} max={dateKey(task.parent?.dueDate) || undefined} onChange={changeDue} placeholder="No due date" clearable inline aria-label="Due date" />
                 ) : (
-                  <span className={cn(!task.dueDate && "text-muted-foreground")}>{task.dueDate ? fmtDate(task.dueDate) : "No due date"}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={cn(!task.dueDate && "text-muted-foreground")}>{task.dueDate ? fmtDate(task.dueDate) : "No due date"}</span>
+                    {canRequestTimeline && !isClosed && (
+                      <button type="button" onClick={() => setTimelineReqOpen(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                        <CalendarClock className="h-3 w-3" /> Request change
+                      </button>
+                    )}
+                  </div>
                 )}
               </Prop>
               {task.startDate && <Prop label="Start date"><span>{fmtDate(task.startDate)}</span></Prop>}
+              {task.timelineRequests?.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {task.timelineRequests.map((req) => (
+                    <div key={req.id} className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-xs">
+                      <p className="font-medium">
+                        Pending timeline request · {req.employee.firstName} {req.employee.lastName}
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground">
+                        {req.requestedStartDate ? fmtDate(req.requestedStartDate) : "Not set"} → {req.requestedEndDate ? fmtDate(req.requestedEndDate) : "No due date"}
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground">“{req.reason}”</p>
+                      {req.employeeId === viewer.id && (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => run(() => {}, () => cancelRequestAction(req.id), "Timeline request cancelled", "Couldn't cancel request.")}
+                          className="mt-1 font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        >
+                          Cancel request
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="py-3">
@@ -636,6 +675,19 @@ export function TaskDetailClient({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {canRequestTimeline && !isClosed && (
+        <RequestTimelineEditDialog
+          key={`${task.id}-${dateKey(task.startDate)}-${dateKey(task.dueDate)}`}
+          open={timelineReqOpen}
+          onOpenChange={setTimelineReqOpen}
+          targetType="TASK"
+          targetId={task.id}
+          targetLabel={key ? `${key} · ${task.title}` : task.title}
+          currentStart={dateKey(task.startDate)}
+          currentEnd={dateKey(task.dueDate)}
+        />
+      )}
     </div>
   );
 }

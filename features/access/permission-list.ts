@@ -21,6 +21,13 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    label: "Timelines",
+    items: [
+      { id: "timeline:edit", label: "Edit project and main task timelines" },
+      { id: "timeline:approve", label: "Approve or adjust timeline edit requests" },
+    ],
+  },
+  {
     label: "Issues",
     items: [
       { id: "tracker:create", label: "Create issue trackers (project and team leads can for their own projects)" },
@@ -84,4 +91,12 @@ export function isPermission(value: string): value is Permission {
 }
 
 /** Permissions that make sense for one project (used by project-scoped grants). */
-export const PROJECT_SCOPED_PERMISSIONS: Permission[] = ["task:create", "task:update", "task:delete", "task:assign", "project:update"];
+export const PROJECT_SCOPED_PERMISSION_ITEMS: { id: Permission; label: string }[] = [
+  { id: "task:create", label: "Create Tasks" },
+  { id: "task:update", label: "Update Tasks" },
+  { id: "task:delete", label: "Delete Tasks" },
+  { id: "task:assign", label: "Assign Tasks" },
+  { id: "project:update", label: "Edit Project & Members" },
+];
+
+export const PROJECT_SCOPED_PERMISSIONS: Permission[] = PROJECT_SCOPED_PERMISSION_ITEMS.map((p) => p.id);

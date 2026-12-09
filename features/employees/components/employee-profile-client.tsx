@@ -95,6 +95,7 @@ export function EmployeeProfileClient({
   checklist = null,
   leave = null,
   canSetFlexibleWfh = false,
+  canSetExemptAttendance = false,
 }: {
   employee: Jsonify<NonNullable<Awaited<ReturnType<typeof getEmployeeById>>>>;
   canEdit?: boolean;
@@ -107,6 +108,8 @@ export function EmployeeProfileClient({
   leave?: React.ReactNode;
   /** Admins editing someone else may let them work from home without a request. */
   canSetFlexibleWfh?: boolean;
+  /** Admins editing someone else may exempt them from attendance & daily-update counts. */
+  canSetExemptAttendance?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();
   const [now] = useState(() => Date.now());
@@ -119,6 +122,7 @@ export function EmployeeProfileClient({
     designation: employee.designation || "",
     joinDate: employee.joinDate ? new Date(employee.joinDate).toISOString().split("T")[0] : "",
     flexibleWfh: !!employee.flexibleWfh,
+    exemptAttendance: !!employee.exemptAttendance,
   });
 
 
@@ -128,11 +132,12 @@ export function EmployeeProfileClient({
 
   const handleUpdate = () => {
     startTransition(() => {
-      const { role, flexibleWfh, ...rest } = editingEmp;
+      const { role, flexibleWfh, exemptAttendance, ...rest } = editingEmp;
       updateEmployeeAction(employee.id, {
         ...rest,
         ...(canAssignRoles && { role }),
         ...(canSetFlexibleWfh && { flexibleWfh }),
+        ...(canSetExemptAttendance && { exemptAttendance }),
       }).then(() => {
         setEditOpen(false);
         toast.success("Profile updated");
@@ -192,8 +197,11 @@ export function EmployeeProfileClient({
               <span className="rounded-md border border-border/70 bg-background px-2 py-0.5 text-muted-foreground">
                 {EMPLOYMENT_TYPE_LABELS[(employee.employmentType ?? "FULL_TIME") as EmploymentTypeValue]}
               </span>
-              {employee.flexibleWfh && (
+              {employee.flexibleWfh && !employee.exemptAttendance && (
                 <span className="rounded-md border border-border/70 bg-background px-2 py-0.5 text-muted-foreground" title="Works from home without requests">Flexible WFH</span>
+              )}
+              {employee.exemptAttendance && (
+                <span className="rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 text-muted-foreground" title="Not counted in attendance or missing updates; may still post daily updates">Attendance Exempt</span>
               )}
             </div>
           </div>
@@ -342,12 +350,21 @@ export function EmployeeProfileClient({
                 </Select>
               </div>
             )}
-            {canSetFlexibleWfh && (
+            {canSetFlexibleWfh && !editingEmp.exemptAttendance && (
               <label className="flex items-start gap-3 rounded-lg border border-border/70 px-3 py-2.5">
                 <Switch checked={editingEmp.flexibleWfh} onCheckedChange={(v) => setEditingEmp({ ...editingEmp, flexibleWfh: v })} className="mt-0.5" />
                 <span className="text-sm">
                   <span className="font-medium">Can work from home without asking</span>
                   <span className="block text-xs text-muted-foreground">Clock in from anywhere: at the office it records Present, elsewhere WFH. No WFH requests needed. They&apos;re notified, and it&apos;s in the Audit log.</span>
+                </span>
+              </label>
+            )}
+            {canSetExemptAttendance && (
+              <label className="flex items-start gap-3 rounded-lg border border-border/70 px-3 py-2.5">
+                <Switch checked={editingEmp.exemptAttendance} onCheckedChange={(v) => setEditingEmp({ ...editingEmp, exemptAttendance: v })} className="mt-0.5" />
+                <span className="text-sm">
+                  <span className="font-medium">Exempt from attendance</span>
+                  <span className="block text-xs text-muted-foreground">Attendance and daily updates aren&apos;t counted or marked absent. They can still add or edit daily updates anytime.</span>
                 </span>
               </label>
             )}

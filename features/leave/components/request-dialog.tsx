@@ -19,7 +19,9 @@ type LeaveOption = { leaveTypeId: string; name: string; unlimited: boolean; avai
 
 const EMPTY = { leaveTypeId: "", startDate: "", endDate: "", dayPart: "FULL", reason: "", fixCheckIn: "", fixCheckOut: "", workMode: "OFFICE", arriveBy: "" };
 
-const TRIGGERS: Record<RequestKindValue, { label: string; title: string; icon: typeof Plus }> = {
+type AttendanceRequestKind = Exclude<RequestKindValue, "TIMELINE_EDIT">;
+
+const TRIGGERS: Record<AttendanceRequestKind, { label: string; title: string; icon: typeof Plus }> = {
   LEAVE: { label: "Apply for Leave", title: "Apply for Leave", icon: Plus },
   WFH: { label: "Request WFH", title: "Request Work From Home", icon: Home },
   ATTENDANCE_FIX: { label: "Correct My Time", title: "Correct My Time", icon: CalendarCheck },
@@ -84,7 +86,7 @@ export function RequestDialog({
 }: {
   leaveTypes?: LeaveOption[];
   today: string;
-  kind?: RequestKindValue;
+  kind?: AttendanceRequestKind;
   defaultDate?: string;
   defaultOpen?: boolean;
   variant?: "default" | "outline";
@@ -95,7 +97,7 @@ export function RequestDialog({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [isPending, startTransition] = useTransition();
-  const [kind, setKind] = useState<RequestKindValue>(fixedKind ?? "LEAVE");
+  const [kind, setKind] = useState<AttendanceRequestKind>(fixedKind ?? "LEAVE");
   const trigger = fixedKind ? TRIGGERS[fixedKind] : { label: "New Request", title: "New Request", icon: Plus };
   // A late arrival is usually for today: start there so nobody has to find the day in the calendar.
   const firstDate = defaultDate ?? (fixedKind === "LATE_ARRIVAL" ? today : "");
@@ -168,10 +170,10 @@ export function RequestDialog({
           {kind in EXPLAIN && <Explainer {...EXPLAIN[kind as keyof typeof EXPLAIN]} />}
           <div className={fixedKind ? "hidden" : "space-y-1.5"}>
             <label className="text-xs font-semibold text-muted-foreground">Request</label>
-            <Select value={kind} onValueChange={(v) => setKind(v as RequestKindValue)} disabled={isPending}>
+            <Select value={kind} onValueChange={(v) => setKind(v as AttendanceRequestKind)} disabled={isPending}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {(Object.keys(REQUEST_KIND_LABELS) as RequestKindValue[]).map((k) => <SelectItem key={k} value={k}>{REQUEST_KIND_LABELS[k]}</SelectItem>)}
+                {(Object.keys(TRIGGERS) as AttendanceRequestKind[]).map((k) => <SelectItem key={k} value={k}>{REQUEST_KIND_LABELS[k]}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

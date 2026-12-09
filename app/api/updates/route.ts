@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `issueIds must be a list of at most ${UPDATE_MAX_ISSUES} issue IDs.` }, { status: 400 });
   }
 
-  const resolved = await resolveEmployee(body, "Super Admins don't add daily updates.");
+  const resolved = await resolveEmployee(body, "Super Admins don't add daily updates.", { allowExempt: true });
   if ("error" in resolved) return resolved.error;
   const { employee } = resolved;
   const dateKey = typeof body.date === "string" ? body.date : await todayFor(employee.id);

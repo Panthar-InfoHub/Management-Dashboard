@@ -1,9 +1,10 @@
 "use client";
 import { DatePicker } from "@/components/ui/date-picker";
-import { format } from "date-fns";
 import { errorMessage } from "@/lib/errors";
 
 import { ConfirmAction } from "@/components/ui/confirm-action";
+import { RequestTimelineEditDialog } from "@/features/projects/components/timeline-request-dialog";
+import { cancelRequestAction } from "@/features/leave/actions";
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -21,7 +22,7 @@ const titleCase = (v: string) => v.toLowerCase().split("_").map((w) => w[0].toUp
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ChevronRight, ChevronDown, Plus } from "lucide-react";
+import { ChevronRight, ChevronDown, Plus, CalendarClock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { updateProjectAction, manageProjectMembersAction, updateProjectStatusAction, updateProjectPriorityAction, deleteProjectAction } from "@/features/projects/actions";
 
@@ -32,9 +33,9 @@ const statusColors: Record<string, string> = { ACTIVE: "bg-blue-500/10 text-blue
 const priorityColors: Record<string, string> = { CRITICAL: "bg-red-500/10 text-red-600 border-red-500/20", HIGH: "bg-orange-500/10 text-orange-600 border-orange-500/20", MEDIUM: "bg-blue-500/10 text-blue-600 border-blue-500/20", LOW: "bg-gray-500/10 text-gray-600 border-gray-500/20" };
 const taskStatusColors: Record<string, string> = { CANCELLED: "bg-gray-500/10 text-gray-500 border-gray-500/20 line-through", TODO: "bg-slate-500/10 text-slate-600 border-slate-500/20", IN_PROGRESS: "bg-blue-500/10 text-blue-600 border-blue-500/20", REVIEW: "bg-purple-500/10 text-purple-600 border-purple-500/20", TESTING: "bg-amber-500/10 text-amber-600 border-amber-500/20", DONE: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" };
 
-const toKey = (d: string | Date | null | undefined) => (d ? format(new Date(d), "yyyy-MM-dd") : "");
+const toKey = (d: string | Date | null | undefined) => (d ? new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
 
-export function ProjectDetailClient({ project, allEmployees = [], allTeams = [], canEdit = true, canDelete = false, canDelegate = false, openEdit = false }: { project: ProjectDetail, allEmployees: Person[], allTeams: { id: string; name: string }[], canEdit?: boolean, canDelete?: boolean, canDelegate?: boolean, openEdit?: boolean }) {
+export function ProjectDetailClient({ project, allEmployees = [], allTeams = [], canEdit = true, canDelete = false, canDelegate = false, canEditTimeline = false, currentEmployeeId, openEdit = false }: { project: ProjectDetail, allEmployees: Person[], allTeams: { id: string; name: string }[], canEdit?: boolean, canDelete?: boolean, canDelegate?: boolean, canEditTimeline?: boolean, currentEmployeeId?: string, openEdit?: boolean }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -65,6 +66,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
   const [now] = useState(() => Date.now());
   // ?edit=1 (from the projects list) opens Edit Project straight away.
   const [editOpen, setEditOpen] = useState(() => canEdit && openEdit);
+  const [timelineReqOpen, setTimelineReqOpen] = useState(false);
   const [editData, setEditData] = useState({ 
     name: project.name, 
     description: project.description || "", 
@@ -95,7 +97,9 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
   const handleUpdateProject = () => {
     if (!editData.name || !editData.leadId || !editData.teamId) return;
     startTransition(() => {
-      updateProjectAction(project.id, { ...editData, startDate: editData.startDate || null, endDate: editData.endDate || null }).then(() => {
+      const { startDate, endDate, ...rest } = editData;
+      const payload = canEditTimeline ? { ...rest, startDate: startDate || null, endDate: endDate || null } : rest;
+      updateProjectAction(project.id, payload).then(() => {
         toast.success(`${editData.name} saved`);
         setEditOpen(false);
       }).catch((err) => toast.error(errorMessage(err, "Failed to update project")));
@@ -220,7 +224,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
             <p className={cn("mt-1 text-2xl font-semibold tabular-nums", daysLeft !== null && daysLeft < 0 && openTasks.length > 0 && !["COMPLETED", "ARCHIVED"].includes(project.status) && "text-red-600 dark:text-red-400")}>
               {daysLeft === null ? "—" : openTasks.length === 0 && totalTasks > 0 ? "Done" : daysLeft < 0 ? `${Math.abs(daysLeft)}d late` : `${daysLeft}d left`}
             </p>
-            <p className="text-xs text-muted-foreground">{project.endDate ? fmt(project.endDate) : canEdit ? "None yet · add one in Edit Project" : "No deadline"}</p>
+            <p className="text-xs text-muted-foreground">{project.endDate ? fmt(project.endDate) : canEdit ? (canEditTimeline ? "None yet · add one in Edit Project" : "No deadline · request timeline edit") : "No deadline"}</p>
           </div>
         </div>
 
@@ -295,7 +299,14 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
 
           <aside className={cn("space-y-4", taskView === "list" ? "lg:sticky lg:top-6" : "lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0")}>
             <section className="rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)] p-5">
-              <h2 className="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Details</h2>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Details</h2>
+                {canEdit && !canEditTimeline && (
+                  <button type="button" onClick={() => setTimelineReqOpen(true)} className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                    Request timeline edit
+                  </button>
+                )}
+              </div>
               <dl className="space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">Lead</dt>
@@ -307,6 +318,33 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
                 <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Task IDs</dt><dd className="font-mono font-medium">{project.key ? `${project.key}-n` : "—"}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Created</dt><dd className="font-medium">{fmt(project.createdAt)}</dd></div>
               </dl>
+              {project.timelineRequests?.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-border/60 pt-3">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Pending timeline requests</p>
+                  {project.timelineRequests.map((req) => (
+                    <div key={req.id} className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
+                      <p className="font-medium">
+                        {req.employee.firstName} {req.employee.lastName}
+                        {" · "}
+                        {req.requestedStartDate ? fmt(req.requestedStartDate) : "Not set"} → {req.requestedEndDate ? fmt(req.requestedEndDate) : "No deadline"}
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground">“{req.reason}”</p>
+                      {req.employeeId === currentEmployeeId && (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => startTransition(() => {
+                            cancelRequestAction(req.id).then(() => toast.success("Timeline request cancelled")).catch((e) => toast.error(errorMessage(e)));
+                          })}
+                          className="mt-1 font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        >
+                          Cancel request
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             <section className="rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]">
@@ -391,7 +429,14 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
             </section>
 
             <section className="space-y-4 border-t border-border/60 pt-5">
-              <h3 className="text-xs font-medium text-muted-foreground">Status & Timeline</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">Status & Timeline</h3>
+                {!canEditTimeline && (
+                  <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setTimelineReqOpen(true)} disabled={isPending}>
+                    <CalendarClock className="h-3.5 w-3.5" /> Request Timeline Edit
+                  </Button>
+                )}
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>Status</Label>
@@ -413,13 +458,18 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-project-start">Start Date</Label>
-                  <DatePicker id="edit-project-start" value={editData.startDate} max={editData.endDate || undefined} onChange={(v) => setEditData({ ...editData, startDate: v })} placeholder="Not set" clearable />
+                  <DatePicker id="edit-project-start" value={editData.startDate} max={editData.endDate || undefined} onChange={(v) => setEditData({ ...editData, startDate: v })} placeholder="Not set" clearable disabled={isPending || !canEditTimeline} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-project-end">Deadline</Label>
-                  <DatePicker id="edit-project-end" value={editData.endDate} min={editData.startDate || undefined} onChange={(v) => setEditData({ ...editData, endDate: v })} placeholder="No deadline" clearable />
+                  <DatePicker id="edit-project-end" value={editData.endDate} min={editData.startDate || undefined} onChange={(v) => setEditData({ ...editData, endDate: v })} placeholder="No deadline" clearable disabled={isPending || !canEditTimeline} />
                 </div>
               </div>
+              {!canEditTimeline && (
+                <p className="text-xs text-muted-foreground">
+                  Timeline dates need approval to change. Use <button type="button" onClick={() => setTimelineReqOpen(true)} className="font-medium text-foreground underline underline-offset-2">Request Timeline Edit</button> to propose new dates.
+                </p>
+              )}
             </section>
           </form>
           <DialogFooter className="m-0 rounded-b-xl border-t border-border/60 px-6 py-3">
@@ -455,6 +505,19 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
         member={selectedMember}
         delegatedPerms={project.delegatedPerms || []}
       />
+
+      {canEdit && !canEditTimeline && (
+        <RequestTimelineEditDialog
+          key={`${project.id}-${toKey(project.startDate)}-${toKey(project.endDate)}`}
+          open={timelineReqOpen}
+          onOpenChange={setTimelineReqOpen}
+          targetType="PROJECT"
+          targetId={project.id}
+          targetLabel={project.key ? `${project.key} · ${project.name}` : project.name}
+          currentStart={toKey(project.startDate)}
+          currentEnd={toKey(project.endDate)}
+        />
+      )}
     </div>
   );
 }

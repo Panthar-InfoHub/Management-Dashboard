@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { UserError } from "@/lib/errors";
 import type { AuthEmployee } from "@/lib/auth";
 import { hasPermission } from "@/features/access/permissions";
-import { tracksAttendance } from "@/features/access/roles";
+import { canHaveDailyUpdates } from "@/features/access/roles";
 import { eachDateKey, fromDateKey, toDateKey, todayKey } from "@/features/attendance/calendar";
 import { getOfficeFor } from "@/features/attendance/queries";
 import { getDefaultOffice } from "@/features/attendance/settings";
@@ -68,21 +68,23 @@ export async function todayFor(employeeId: string) {
 
 /**
  * Can this person add or edit their update for a day? Only for a day they
- * worked: they clocked in and the day isn't marked Absent. Today or earlier.
+ * worked (clocked in, not Absent), or anytime <= today when attendance-exempt.
  */
-export async function canPostOn(employee: Pick<AuthEmployee, "id" | "role">, dateKey: string): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (!tracksAttendance(employee.role)) return { ok: false, reason: "Super Admins don't track attendance, so they don't add daily updates." };
+export async function canPostOn(employee: Pick<AuthEmployee, "id" | "role" | "exemptAttendance">, dateKey: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!canHaveDailyUpdates(employee)) return { ok: false, reason: "Super Admins don't track attendance, so they don't add daily updates." };
   if (!DATE_KEY.test(dateKey)) return { ok: false, reason: "Pick a valid date." };
 
-  const [today, row, coverageMap] = await Promise.all([
-    todayFor(employee.id),
+  const today = await todayFor(employee.id);
+  if (dateKey > today) return { ok: false, reason: "You can't add an update for a day that hasn't happened yet." };
+  if (employee.exemptAttendance) return { ok: true };
+
+  const [row, coverageMap] = await Promise.all([
     db.attendance.findUnique({
       where: { employeeId_date: { employeeId: employee.id, date: fromDateKey(dateKey) } },
       select: { checkInAt: true, status: true },
     }),
     getCoverage([employee.id], dateKey, dateKey),
   ]);
-  if (dateKey > today) return { ok: false, reason: "You can't add an update for a day that hasn't happened yet." };
   if (row?.checkInAt && row.status !== "ABSENT") return { ok: true };
 
   const isToday = dateKey === today;
@@ -104,7 +106,7 @@ export async function canPostOn(employee: Pick<AuthEmployee, "id" | "role">, dat
  * never cross midnight (they close as a missed checkout), so today is the day
  * being worked.
  */
-export async function getUpdateForm(employee: Pick<AuthEmployee, "id" | "role">, dateKey?: string | null) {
+export async function getUpdateForm(employee: Pick<AuthEmployee, "id" | "role" | "exemptAttendance">, dateKey?: string | null) {
   const today = await todayFor(employee.id);
   const date = dateKey && DATE_KEY.test(dateKey) && dateKey <= today ? dateKey : today;
   // Tasks to link: assigned to them and still open, or closed in the last two
@@ -188,7 +190,7 @@ export async function canSeeUpdatesOf(viewer: AuthEmployee, personId: string) {
 }
 
 const personSelect = {
-  id: true, firstName: true, lastName: true, avatarUrl: true, designation: true,
+  id: true, firstName: true, lastName: true, avatarUrl: true, designation: true, exemptAttendance: true,
   teamMemberships: { select: { team: { select: { name: true } } }, orderBy: { joinedAt: "asc" as const } },
 } as const;
 
@@ -228,7 +230,7 @@ export async function getUpdatesFeed(viewer: AuthEmployee, input: { start?: stri
     }),
     projectId
       ? Promise.resolve([])
-      : db.attendance.findMany({ where: { date: range, checkInAt: { not: null }, status: { not: "ABSENT" }, employee: inScope }, select: { employeeId: true, date: true } }),
+      : db.attendance.findMany({ where: { date: range, checkInAt: { not: null }, status: { not: "ABSENT" }, employee: { ...inScope, exemptAttendance: false } }, select: { employeeId: true, date: true } }),
     db.dailyUpdate.findMany({
       where: { date: range, employee: inScope, ...(projectId ? { tasks: { some: { projectId } } } : {}) },
       select: { id: true, employeeId: true, date: true, body: true, updatedAt: true, ...linksSelect },
@@ -306,11 +308,14 @@ export async function getPersonUpdates(viewer: AuthEmployee, personId: string, m
       orderBy: { date: "desc" },
       select: { id: true, date: true, body: true, updatedAt: true, ...linksSelect },
     }),
-    db.attendance.count({ where: { employeeId: personId, date: { gte: from, lte: to }, checkInAt: { not: null }, status: { not: "ABSENT" } } }),
+    person.exemptAttendance
+      ? Promise.resolve(0)
+      : db.attendance.count({ where: { employeeId: personId, date: { gte: from, lte: to }, checkInAt: { not: null }, status: { not: "ABSENT" } } }),
   ]);
 
   return {
     person: presentPerson(person),
+    exemptAttendance: person.exemptAttendance,
     month,
     currentMonth,
     today,

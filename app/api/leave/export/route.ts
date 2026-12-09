@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const yearStart = fromDateKey(`${year}-01-01`), yearEnd = fromDateKey(`${year}-12-31`);
 
   const people = await db.employee.findMany({
-    where: { role: { not: "SUPER_ADMIN" }, joinDate: { lte: yearEnd }, OR: [{ status: "ACTIVE" }, { exitDate: { gte: yearStart } }] },
+    where: { role: { not: "SUPER_ADMIN" }, exemptAttendance: false, joinDate: { lte: yearEnd }, OR: [{ status: "ACTIVE" }, { exitDate: { gte: yearStart } }] },
     orderBy: { firstName: "asc" },
     select: {
       id: true, firstName: true, lastName: true, exitDate: true,

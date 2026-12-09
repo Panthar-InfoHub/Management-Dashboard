@@ -540,6 +540,11 @@ export function EmployeesClient({ initialEmployees, teams = [], canViewProfiles 
                             {EMPLOYMENT_TYPE_LABELS[emp.employmentType as EmploymentTypeValue]}
                           </Badge>
                         )}
+                        {emp.exemptAttendance && (
+                          <Badge variant="outline" className="text-[9px] px-2 py-0.5 shadow-none rounded-full border-border/40 bg-muted/50 text-muted-foreground">
+                            Attendance Exempt
+                          </Badge>
+                        )}
                         {emp.clerkId.startsWith("pending_") && (
                           <Badge variant="outline" className="text-[9px] px-2 py-0.5 shadow-none rounded-full bg-amber-500/10 text-amber-600 border-amber-500/20">
                             INVITED

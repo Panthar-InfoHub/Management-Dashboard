@@ -3,7 +3,7 @@ import { UserError } from "@/lib/errors";
 import { normaliseProjectKey, suggestProjectKey } from "@/features/tasks/keys";
 
 import { db } from "@/lib/db";
-import { endOfDayAt, startOfDayAt } from "@/features/attendance/calendar";
+import { COMPANY_TZ, endOfDayAt, startOfDayAt, todayKey } from "@/features/attendance/calendar";
 import { requireAuth, getCurrentEmployee, checkPermission } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { getProjectGlance } from "@/features/projects/queries";
@@ -27,19 +27,26 @@ function assertValidPriority(value: unknown): asserts value is TaskPriority {
   }
 }
 
+async function assertProjectEditor(projectId: string) {
+  const employee = await getCurrentEmployee();
+  const [existing, canEdit] = await Promise.all([
+    db.project.findUnique({ where: { id: projectId } }),
+    checkPermission("project:update", projectId),
+  ]);
+  if (!existing) throw new UserError("Project not found");
+  if (!canEdit && existing.leadId !== employee.id) {
+    throw new UserError("You do not have permission for this action.");
+  }
+  return { employee, existing };
+}
+
+const storedDayKey = (d: Date | null | undefined) => (d ? todayKey(COMPANY_TZ, d) : null);
+
 // ─── Actions ───
 
 export async function updateProjectStatusAction(projectId: string, newStatus: string) {
   assertValidProjectStatus(newStatus);
-
-  const employee = await getCurrentEmployee();
-  const hasGlobalPerm = await checkPermission("project:update");
-
-  const existing = await db.project.findUnique({ where: { id: projectId } });
-  if (!existing) throw new UserError("Project not found");
-  if (!hasGlobalPerm && existing.leadId !== employee.id) {
-    throw new UserError("You do not have permission for this action.");
-  }
+  const { employee } = await assertProjectEditor(projectId);
 
   const project = await db.project.update({
     where: { id: projectId },
@@ -56,15 +63,7 @@ export async function updateProjectStatusAction(projectId: string, newStatus: st
 
 export async function updateProjectPriorityAction(projectId: string, newPriority: string) {
   assertValidPriority(newPriority);
-
-  const employee = await getCurrentEmployee();
-  const hasGlobalPerm = await checkPermission("project:update");
-
-  const existing = await db.project.findUnique({ where: { id: projectId } });
-  if (!existing) throw new UserError("Project not found");
-  if (!hasGlobalPerm && existing.leadId !== employee.id) {
-    throw new UserError("You do not have permission for this action.");
-  }
+  const { employee } = await assertProjectEditor(projectId);
 
   const project = await db.project.update({
     where: { id: projectId },
@@ -176,23 +175,25 @@ export async function updateProjectAction(projectId: string, data: {
   startDate?: string | null;
   endDate?: string | null;
 }) {
-  const employee = await getCurrentEmployee();
-  // For this project: admins, its lead, its team's lead and anyone granted it.
-  const hasGlobalPerm = await checkPermission("project:update", projectId);
-
   if (!data.name?.trim()) throw new UserError("Project name is required.");
   assertValidProjectStatus(data.status);
   assertValidPriority(data.priority);
 
-  const existing = await db.project.findUnique({ where: { id: projectId } });
-  if (!existing) throw new UserError("Project not found");
-  if (!hasGlobalPerm && existing.leadId !== employee.id) {
-    throw new UserError("You do not have permission for this action.");
-  }
+  const [{ employee, existing }, canEditTimeline] = await Promise.all([
+    assertProjectEditor(projectId),
+    checkPermission("timeline:edit"),
+  ]);
 
   // Days in India's calendar, not the server's UTC.
   const startDate = data.startDate === undefined ? existing.startDate : (data.startDate ? startOfDayAt(data.startDate) : null);
   const endDate = data.endDate === undefined ? existing.endDate : (data.endDate ? endOfDayAt(data.endDate) : null);
+  if (!canEditTimeline) {
+    const startChanged = data.startDate !== undefined && (data.startDate || null) !== storedDayKey(existing.startDate);
+    const endChanged = data.endDate !== undefined && (data.endDate || null) !== storedDayKey(existing.endDate);
+    if (startChanged || endChanged) {
+      throw new UserError("You don't have permission to edit the project timeline. Request a timeline edit instead.");
+    }
+  }
   if (startDate && endDate && endDate < startDate) throw new UserError("The deadline is before the start date.");
 
   const key = data.key?.trim() || !existing.key ? await resolveProjectKey(data.key, data.name, projectId) : existing.key;
@@ -219,7 +220,7 @@ export async function updateProjectAction(projectId: string, data: {
 
 export async function manageProjectMembersAction(projectId: string, memberIds: string[]) {
   const employee = await getCurrentEmployee();
-  const hasGlobalPerm = await checkPermission("project:update");
+  const hasGlobalPerm = await checkPermission("project:update", projectId);
 
   if (!Array.isArray(memberIds)) throw new UserError("Member IDs must be an array.");
 

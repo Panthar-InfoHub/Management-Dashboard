@@ -153,12 +153,12 @@ export async function setEmployeePermissionsAction(data: { employeeId: string; p
 
 // ─── Project-scoped grants (project page) ───
 
-/** Admins, and the lead of the project, can hand out task powers on that one project. */
+/** Admins, project/team leads and project:update grantees can hand out powers on that one project. */
 async function requireProjectDelegator(projectId: string) {
   const actor = await getCurrentEmployee();
-  const project = await db.project.findUnique({ where: { id: projectId }, select: { leadId: true } });
+  const project = await db.project.findUnique({ where: { id: projectId }, select: { id: true } });
   if (!project) throw new UserError("Project not found.");
-  if (!canManageAccess(actor.role) && project.leadId !== actor.id && !(await checkPermission("project:update", projectId))) {
+  if (!(await checkPermission("project:update", projectId))) {
     throw new UserError("Only Admins and the project lead can change project permissions.");
   }
   return actor;

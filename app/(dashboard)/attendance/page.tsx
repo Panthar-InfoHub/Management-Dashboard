@@ -43,8 +43,8 @@ function AttendanceSkeleton() {
 async function AttendanceBody({ searchParams }: { searchParams: Promise<Params> }) {
   await connection();
   const [me, params] = await Promise.all([getCurrentEmployee(), searchParams]);
-  // Independent lookups in one round (office: none for Super Admins, who aren't tracked).
-  const [scope, office] = await Promise.all([getAttendanceScope(me), tracksAttendance(me.role) ? getOfficeFor(me) : null]);
+  // Independent lookups in one round (office: none for Super Admins or attendance-exempt members).
+  const [scope, office] = await Promise.all([getAttendanceScope(me), tracksAttendance(me) ? getOfficeFor(me) : null]);
   const teamLink = scope && (
     <Button asChild variant="outline" size="sm" className="gap-2">
       <Link href="/attendance/team"><Users className="h-4 w-4" /> Team Attendance</Link>
@@ -55,7 +55,11 @@ async function AttendanceBody({ searchParams }: { searchParams: Promise<Params> 
     return (
       <div className="space-y-4">
         {teamLink && <div className="flex justify-end">{teamLink}</div>}
-        <EmptyState icon={CalendarClock} title="Attendance isn't tracked for Super Admins" description="Use Team Attendance to see everyone else's attendance." />
+        <EmptyState
+          icon={CalendarClock}
+          title={me.role === "SUPER_ADMIN" ? "Attendance isn't tracked for Super Admins" : "Attendance is exempt for your account"}
+          description={scope ? "Use Team Attendance to see your team's attendance." : "Your attendance is not counted or marked absent."}
+        />
       </div>
     );
   }

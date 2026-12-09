@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getProjectsList } from "@/features/projects/queries";
 import { ProjectsClient } from "@/features/projects/components/projects-client";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
+import { projectsWithPermission } from "@/features/access/permissions";
 import { db } from "@/lib/db";
 import { ProjectsBodySkeleton } from "./skeleton";
 
@@ -18,19 +19,18 @@ export default function ProjectsPage() {
 
 async function ProjectsDataAsync() {
   await connection();
-  const [canCreate, canEditAll, me, projects] = await Promise.all([
+  const [canCreate, me, projects] = await Promise.all([
     checkPermission("project:create"),
-    checkPermission("project:update"),
     getCurrentEmployee(),
     getProjectsList()
   ]);
   // Admins and anyone granted project:update edit every project; leads edit
-  // the projects they or their team lead.
-  const editableIds = canEditAll
+  // the projects they or their team lead, plus active project-scoped grants.
+  const editableWhere = await projectsWithPermission(me, ["project:update"]);
+  const editableIds = !editableWhere.OR
     ? projects.map((p) => p.id)
-    : (await db.project.findMany({
-        where: { OR: [{ leadId: me.id }, { team: { leadId: me.id } }, { delegatedPerms: { some: { employeeId: me.id, permission: "project:update" } } }] },
-        select: { id: true },
-      })).map((p) => p.id);
+    : editableWhere.OR.length === 0
+      ? []
+      : (await db.project.findMany({ where: { OR: editableWhere.OR }, select: { id: true } })).map((p) => p.id);
   return <ProjectsClient initialProjects={projects} canCreate={canCreate} editableIds={editableIds} />;
 }

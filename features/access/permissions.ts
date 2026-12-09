@@ -51,6 +51,10 @@ const getProjectLeads = cache(async (projectId: string) =>
   })
 );
 
+export function activeGrantWhere(now = new Date()) {
+  return { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
+}
+
 function activeGrants(access: Awaited<ReturnType<typeof loadAccess>>) {
   const now = Date.now();
   return access.grants.filter((g) => !g.expiresAt || Date.parse(g.expiresAt) > now);
@@ -93,6 +97,32 @@ export async function projectsWithPermission(actor: Actor, permissions: Permissi
       ...(leads ? [{ leadId: actor.id }, { team: { leadId: actor.id } }] : []),
     ],
   };
+}
+
+/** True if the actor holds at least one of the given permissions (optionally project-scoped). */
+export async function hasAnyPermission(actor: Actor, permissions: Permission[], projectId?: string): Promise<boolean> {
+  for (const permission of permissions) {
+    if (await hasPermission(actor, permission, projectId)) return true;
+  }
+  return false;
+}
+
+/** Active employees who hold a company-wide permission (via role, preset, or active grant). */
+export async function findEmployeesWithPermission(permission: Permission, opts: { excludeId?: string; includeAdmins?: boolean } = {}): Promise<string[]> {
+  const { excludeId, includeAdmins = true } = opts;
+  const rows = await db.employee.findMany({
+    where: {
+      status: "ACTIVE",
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+      OR: [
+        ...(includeAdmins ? [{ role: { in: ["ADMIN" as const, "SUPER_ADMIN" as const] } }] : []),
+        { accessPresets: { some: { preset: { permissions: { has: permission } } } } },
+        { employeePermissions: { some: { permission, projectId: null, ...activeGrantWhere() } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
 }
 
 /** Company-wide permissions (presets + global grants). Used to show or hide UI. */

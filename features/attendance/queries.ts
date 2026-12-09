@@ -140,9 +140,9 @@ export async function findOpenSession(employeeId: string) {
   });
 }
 
-/** The dashboard clock card. Null for people who aren't tracked (Super Admins). */
+/** The dashboard clock card. Null for people who aren't tracked (Super Admins or attendance-exempt). */
 export async function getMyToday(employee: AuthEmployee) {
-  if (!tracksAttendance(employee.role)) return null;
+  if (!tracksAttendance(employee)) return null;
   const office = await getOfficeFor(employee);
   const dateKey = todayKey(office.timezone);
   const date = fromDateKey(dateKey);
@@ -242,6 +242,7 @@ async function scopedPeople(scope: Scope, teamId: string | null | undefined, fro
   return db.employee.findMany({
     where: {
       role: { not: "SUPER_ADMIN" },
+      exemptAttendance: false,
       OR: [{ status: "ACTIVE" }, { exitDate: { gte: fromDateKey(fromKey) } }],
       ...teamFilter,
     },

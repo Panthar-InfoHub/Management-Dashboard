@@ -65,7 +65,7 @@ function groupOf(t: Task, group: GroupKey): { key: string; label: string; order:
   }
 }
 
-export function TaskListView({ tasks, employees }: { tasks: Task[]; employees: Person[] }) {
+export function TaskListView({ tasks, employees, canEditTimeline = false }: { tasks: Task[]; employees: Person[]; canEditTimeline?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -105,6 +105,7 @@ export function TaskListView({ tasks, employees }: { tasks: Task[]; employees: P
   const visibleIds = new Set(tasks.map((t) => t.id));
   const chosen = [...selected].filter((id) => visibleIds.has(id));
   const allChosen = chosen.length > 0 && chosen.length === tasks.length;
+  const canBulkDue = canEditTimeline || chosen.every((id) => !!tasks.find((t) => t.id === id)?.parentId);
 
   const toggle = (id: string) => setSelected((prev) => {
     const next = new Set(prev);
@@ -155,8 +156,12 @@ export function TaskListView({ tasks, employees }: { tasks: Task[]; employees: P
             <SelectTrigger size="sm" className="h-8 text-xs" aria-label="Set owner"><SelectValue placeholder="Set Owner" /></SelectTrigger>
             <SelectContent>{employees.map((e) => <SelectItem key={e.id} value={e.id}>{nameOf(e)}</SelectItem>)}</SelectContent>
           </Select>
-          <DatePicker key={chosen.join()} className="w-40" placeholder="Set Due Date" onChange={(v) => apply({ kind: "dueDate", dueDate: v || null }, v ? `due ${v}` : "no due date")} disabled={isPending} aria-label="Set due date" />
-          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => apply({ kind: "dueDate", dueDate: null }, "no due date")} disabled={isPending}>Clear Due Date</Button>
+          {canBulkDue && (
+            <>
+              <DatePicker key={chosen.join()} className="w-40" placeholder="Set Due Date" onChange={(v) => apply({ kind: "dueDate", dueDate: v || null }, v ? `due ${v}` : "no due date")} disabled={isPending} aria-label="Set due date" />
+              <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => apply({ kind: "dueDate", dueDate: null }, "no due date")} disabled={isPending}>Clear Due Date</Button>
+            </>
+          )}
           <Button variant="ghost" size="icon" className="ml-auto h-8 w-8" onClick={() => setSelected(new Set())} aria-label="Clear selection"><X className="h-4 w-4" /></Button>
         </div>
       )}

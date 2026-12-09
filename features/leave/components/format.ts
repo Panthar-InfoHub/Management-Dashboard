@@ -25,7 +25,29 @@ export function fixTimes(checkIn: string | null, checkOut: string | null) {
   return checkOut ? `${to12h(checkIn)}–${to12h(checkOut)}` : `from ${to12h(checkIn)}, still working`;
 }
 
-export function requestSummary(r: { kind: RequestKindValue; leaveType: string | null; days: number; halfDay: string | null; fixCheckIn: string | null; fixCheckOut: string | null; workMode?: string | null; status?: string; excuseLate?: boolean; arriveBy?: string | null }) {
+export function requestSummary(r: {
+  kind: RequestKindValue;
+  leaveType: string | null;
+  days: number;
+  halfDay: string | null;
+  fixCheckIn: string | null;
+  fixCheckOut: string | null;
+  workMode?: string | null;
+  status?: string;
+  excuseLate?: boolean;
+  arriveBy?: string | null;
+  timelineTarget?: { type: "PROJECT" | "TASK"; label: string } | null;
+  requestedStartDate?: string | null;
+  requestedEndDate?: string | null;
+  approvedStartDate?: string | null;
+  approvedEndDate?: string | null;
+}) {
+  if (r.kind === "TIMELINE_EDIT") {
+    const start = r.status === "APPROVED" ? r.approvedStartDate : r.requestedStartDate;
+    const end = r.status === "APPROVED" ? r.approvedEndDate : r.requestedEndDate;
+    const dates = `${start ? formatDay(start) : "Not set"} → ${end ? formatDay(end) : "No deadline"}`;
+    return `${REQUEST_KIND_LABELS.TIMELINE_EDIT}${r.timelineTarget ? ` · ${r.timelineTarget.label}` : ""} · ${dates}`;
+  }
   if (r.kind === "LATE_ARRIVAL") {
     const by = r.arriveBy ? ` · arriving by ${to12h(r.arriveBy)}` : "";
     return r.status === "APPROVED" ? `${REQUEST_KIND_LABELS.LATE_ARRIVAL}${by} · counts as ${r.excuseLate ? "Present" : "Late"}` : `${REQUEST_KIND_LABELS.LATE_ARRIVAL}${by}`;

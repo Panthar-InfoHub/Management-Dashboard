@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { getCurrentEmployee, checkPermission } from "@/lib/auth";
+import { projectsWithPermission } from "@/features/access/permissions";
 
 export type TaskFilters = {
   team?: string;
@@ -81,6 +82,19 @@ export async function loadTaskDetail(taskId: string) {
         take: 200,
       },
       blockedBy: { select: { id: true, title: true, status: true, number: true, projectId: true } },
+      timelineRequests: {
+        where: { kind: "TIMELINE_EDIT", status: "PENDING" },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          employeeId: true,
+          requestedStartDate: true,
+          requestedEndDate: true,
+          reason: true,
+          createdAt: true,
+          employee: { select: { firstName: true, lastName: true } },
+        },
+      },
     },
   });
 }
@@ -97,16 +111,12 @@ export function canViewTask(task: TaskDetail, employeeId: string, canViewAll: bo
 
 export async function getTaskFilterDropdowns() {
   const employee = await getCurrentEmployee();
-  const canViewAll = await checkPermission("project:update");
+  const managed = await projectsWithPermission(employee, ["project:update"]);
+  const projectWhere = !managed.OR ? {} : { OR: [...managed.OR, { members: { some: { employeeId: employee.id } } }] };
 
   const [projects, teams, employees] = await Promise.all([
     db.project.findMany({
-      where: canViewAll ? {} : {
-        OR: [
-          { members: { some: { employeeId: employee.id } } },
-          { leadId: employee.id }
-        ]
-      },
+      where: projectWhere,
       select: { id: true, name: true, teamId: true },
       orderBy: { name: "asc" }
     }),

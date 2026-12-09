@@ -50,7 +50,14 @@ export function canActOnEmployee(actorRole: string, targetRole: string): boolean
   return isSuperAdmin(actorRole);
 }
 
-/** Super admins don't clock in and never appear in attendance or leave. */
-export function tracksAttendance(role: string): boolean {
+/** Super admins and attendance-exempt members don't clock in and never appear in attendance or leave. */
+export function tracksAttendance(who: string | { role: string; exemptAttendance?: boolean | null }): boolean {
+  if (typeof who === "string") return who !== "SUPER_ADMIN";
+  return who.role !== "SUPER_ADMIN" && !who.exemptAttendance;
+}
+
+/** Everyone except Super Admins may add and edit daily updates (exempt members optionally, without clock-in). */
+export function canHaveDailyUpdates(who: string | { role: string }): boolean {
+  const role = typeof who === "string" ? who : who.role;
   return role !== "SUPER_ADMIN";
 }

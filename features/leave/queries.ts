@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { AuthEmployee } from "@/lib/auth";
 import { tracksAttendance } from "@/features/access/roles";
 import { hasPermission } from "@/features/access/permissions";
+import { taskKey } from "@/features/tasks/keys";
 import { getLeaveTypes } from "@/features/attendance/settings";
 import { getOfficeFor } from "@/features/attendance/queries";
 import { eachDateKey, fromDateKey, todayKey, toDateKey } from "@/features/attendance/calendar";
@@ -104,6 +105,9 @@ export async function getBalances(employeeId: string, year: number) {
 const requestSelect = {
   id: true, kind: true, startDate: true, endDate: true, halfDay: true, days: true, reason: true, status: true,
   decidedAt: true, decisionNote: true, fixCheckIn: true, fixCheckOut: true, workMode: true, excuseLate: true, arriveBy: true, createdAt: true,
+  projectId: true, taskId: true, previousStartDate: true, previousEndDate: true, requestedStartDate: true, requestedEndDate: true, approvedStartDate: true, approvedEndDate: true,
+  project: { select: { id: true, name: true, key: true } },
+  task: { select: { id: true, title: true, number: true, projectId: true, project: { select: { key: true } } } },
   leaveType: { select: { name: true } },
   decidedBy: { select: { firstName: true, lastName: true } },
 } as const;
@@ -111,13 +115,19 @@ const requestSelect = {
 type RequestRow = {
   id: string; kind: string; startDate: Date; endDate: Date; halfDay: string | null; days: number; reason: string; status: string;
   decidedAt: Date | null; decisionNote: string | null; fixCheckIn: Date | null; fixCheckOut: Date | null; workMode: string | null; excuseLate: boolean; arriveBy: Date | null; createdAt: Date;
+  projectId: string | null; taskId: string | null;
+  previousStartDate: Date | null; previousEndDate: Date | null;
+  requestedStartDate: Date | null; requestedEndDate: Date | null;
+  approvedStartDate: Date | null; approvedEndDate: Date | null;
+  project: { id: string; name: string; key: string | null } | null;
+  task: { id: string; title: string; number: number | null; projectId: string | null; project: { key: string | null } | null } | null;
   leaveType: { name: string } | null; decidedBy: { firstName: string; lastName: string } | null;
 };
 
 function presentRequest(r: RequestRow, timeZone: string, today: string) {
   return {
     id: r.id,
-    kind: r.kind as "LEAVE" | "WFH" | "ATTENDANCE_FIX" | "LATE_ARRIVAL",
+    kind: r.kind as "LEAVE" | "WFH" | "ATTENDANCE_FIX" | "LATE_ARRIVAL" | "TIMELINE_EDIT",
     startDate: toDateKey(r.startDate),
     endDate: toDateKey(r.endDate),
     halfDay: r.halfDay as "FIRST_HALF" | "SECOND_HALF" | null,
@@ -135,16 +145,27 @@ function presentRequest(r: RequestRow, timeZone: string, today: string) {
     excuseLate: r.excuseLate,
     /** Late arrival asked in advance: "I'll arrive by" ("HH:mm"). */
     arriveBy: r.arriveBy ? formatTime(r.arriveBy, timeZone) : null,
+    timelineTarget: r.project
+      ? { type: "PROJECT" as const, id: r.project.id, label: r.project.key ? `${r.project.key} · ${r.project.name}` : r.project.name, href: `/projects/${r.project.id}` }
+      : r.task
+        ? { type: "TASK" as const, id: r.task.id, label: taskKey(r.task) ? `${taskKey(r.task)} · ${r.task.title}` : r.task.title, href: `/tasks/${r.task.id}` }
+        : null,
+    previousStartDate: r.previousStartDate ? toDateKey(r.previousStartDate) : null,
+    previousEndDate: r.previousEndDate ? toDateKey(r.previousEndDate) : null,
+    requestedStartDate: r.requestedStartDate ? toDateKey(r.requestedStartDate) : null,
+    requestedEndDate: r.requestedEndDate ? toDateKey(r.requestedEndDate) : null,
+    approvedStartDate: r.approvedStartDate ? toDateKey(r.approvedStartDate) : null,
+    approvedEndDate: r.approvedEndDate ? toDateKey(r.approvedEndDate) : null,
     createdAt: r.createdAt.toISOString(),
-    // Cancel: pending any time; approved only before it starts.
-    canCancel: r.status === "PENDING" || (r.status === "APPROVED" && toDateKey(r.startDate) > today),
+    // Cancel: pending any time; approved leave/WFH only before it starts.
+    canCancel: r.status === "PENDING" || (r.kind !== "TIMELINE_EDIT" && r.status === "APPROVED" && toDateKey(r.startDate) > today),
   };
 }
 
 export type RequestView = ReturnType<typeof presentRequest>;
 
 export async function getMyLeave(employee: AuthEmployee) {
-  if (!tracksAttendance(employee.role)) return null;
+  if (!tracksAttendance(employee)) return null;
   const office = await getOfficeFor(employee);
   const today = todayKey(office.timezone);
   const year = leaveYearOf(today);
@@ -157,7 +178,7 @@ export async function getMyLeave(employee: AuthEmployee) {
 
 /** WFH and attendance-fix requests, shown on My Attendance. */
 export async function getMyAttendanceRequests(employee: AuthEmployee) {
-  if (!tracksAttendance(employee.role)) return null;
+  if (!tracksAttendance(employee)) return null;
   const office = await getOfficeFor(employee);
   const today = todayKey(office.timezone);
   const requests = await db.request.findMany({
@@ -171,48 +192,68 @@ export async function getMyAttendanceRequests(employee: AuthEmployee) {
 
 // ─── Approvals ───
 
-/** Everyone (leave:approve) or the teams the viewer leads. Null = can approve nobody. */
+/**
+ * What the viewer can approve:
+ * - `leave`: everyone (`leave:approve`) or the teams they lead; null = none.
+ * - `timeline`: anyone's timeline edit requests (`timeline:approve`).
+ */
 export async function getApproverScope(viewer: AuthEmployee) {
-  const all = await hasPermission(viewer, "leave:approve");
-  if (all) return { all: true as const, teamIds: [] as string[] };
-  const teams = await db.team.findMany({ where: { leadId: viewer.id }, select: { id: true } });
-  return teams.length ? { all: false as const, teamIds: teams.map((t) => t.id) } : null;
+  const [allLeave, canApproveTimeline, teams] = await Promise.all([
+    hasPermission(viewer, "leave:approve"),
+    hasPermission(viewer, "timeline:approve"),
+    db.team.findMany({ where: { leadId: viewer.id }, select: { id: true } }),
+  ]);
+  const leave = allLeave
+    ? { all: true as const, teamIds: [] as string[] }
+    : teams.length
+      ? { all: false as const, teamIds: teams.map((t) => t.id) }
+      : null;
+  if (!leave && !canApproveTimeline) return null;
+  return { leave, timeline: canApproveTimeline };
 }
 
-/** May `viewer` decide for `employeeId`? Never their own. */
+/** May `viewer` decide leave/attendance requests for `employeeId`? Never their own. */
 export async function canDecideFor(viewer: AuthEmployee, employeeId: string) {
   if (viewer.id === employeeId) return false;
   const scope = await getApproverScope(viewer);
-  if (!scope) return false;
-  if (scope.all) return true;
+  if (!scope?.leave) return false;
+  if (scope.leave.all) return true;
   const theirTeams = await teamIdsOf(employeeId);
-  return theirTeams.some((t) => scope.teamIds.includes(t));
+  return theirTeams.some((t) => scope.leave!.teamIds.includes(t));
 }
 
 export async function getInbox(viewer: AuthEmployee) {
   const scope = await getApproverScope(viewer);
   if (!scope) return null;
-  const who = { id: { not: viewer.id }, ...(scope.all ? {} : inAnyTeam(scope.teamIds)) };
+  const leaveWho = scope.leave ? { id: { not: viewer.id }, ...(scope.leave.all ? {} : inAnyTeam(scope.leave.teamIds)) } : null;
+  const requestScopeWhere = {
+    OR: [
+      ...(leaveWho ? [{ kind: { not: "TIMELINE_EDIT" as const }, employee: leaveWho }] : []),
+      ...(scope.timeline ? [{ kind: "TIMELINE_EDIT" as const, employeeId: { not: viewer.id } }] : []),
+    ],
+  };
   const office = await getOfficeFor(viewer).catch(() => null);
   const timeZone = office?.timezone ?? "Asia/Kolkata";
   const today = todayKey(timeZone);
 
   const [requests, reviews, decided] = await Promise.all([
     db.request.findMany({
-      where: { status: "PENDING", employee: who },
+      where: { status: "PENDING", ...requestScopeWhere },
       orderBy: { createdAt: "asc" },
       select: { ...requestSelect, employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } } },
     }),
-    db.attendance.findMany({
-      where: { reviewStatus: "PENDING", employee: who },
-      orderBy: { date: "asc" },
-      select: {
-        id: true, date: true, status: true, checkInAt: true, checkOutAt: true, workMinutes: true, isLate: true,
-        employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } },
-      },
-    }),
+    leaveWho
+      ? db.attendance.findMany({
+          where: { reviewStatus: "PENDING", employee: leaveWho },
+          orderBy: { date: "asc" },
+          select: {
+            id: true, date: true, status: true, checkInAt: true, checkOutAt: true, workMinutes: true, isLate: true,
+            employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } },
+          },
+        })
+      : Promise.resolve([]),
     db.request.findMany({
-      where: { status: { in: ["APPROVED", "REJECTED"] }, employee: who },
+      where: { status: { in: ["APPROVED", "REJECTED"] }, ...requestScopeWhere },
       orderBy: { decidedAt: "desc" },
       take: 30,
       select: { ...requestSelect, employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } } },
