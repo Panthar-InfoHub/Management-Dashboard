@@ -123,7 +123,14 @@ async function loadLookups(rows: AuditRowInput[]) {
   const [requests, attendance, balances, comments, updates] = await Promise.all([
     ids.requests.size ? db.request.findMany({
       where: { id: { in: list(ids.requests) } },
-      select: { id: true, kind: true, startDate: true, endDate: true, halfDay: true, employeeId: true, leaveType: { select: { name: true } }, employee: { select: { firstName: true, lastName: true } } },
+      select: {
+        id: true, kind: true, startDate: true, endDate: true, halfDay: true, employeeId: true,
+        reason: true, decisionNote: true, projectId: true, taskId: true,
+        leaveType: { select: { name: true } },
+        employee: { select: { firstName: true, lastName: true } },
+        project: { select: { name: true, key: true } },
+        task: { select: { title: true, number: true, projectId: true, project: { select: { key: true } } } },
+      },
     }) : none<never>(),
     ids.attendance.size ? db.attendance.findMany({
       where: { id: { in: list(ids.attendance) } },
@@ -166,13 +173,28 @@ async function loadLookups(rows: AuditRowInput[]) {
     leaveTypes: new Map(leaveTypes.map((t) => [t.id, t.name])),
     announcements: new Map(announcements.map((a) => [a.id, a.title])),
     offices: new Map(offices.map((o) => [o.id, o.name])),
-    requests: new Map(requests.map((r) => [r.id, {
-      who: fullName(r.employee),
-      kind: r.kind as RequestKindValue,
-      leaveType: r.leaveType?.name ?? null,
-      halfDay: r.halfDay,
-      range: rangeLabel(r.startDate.toISOString(), r.endDate.toISOString()),
-    }])),
+    requests: new Map(requests.map((r) => {
+      const targetLabel = r.project
+        ? (r.project.key ? `${r.project.key} · ${r.project.name}` : r.project.name)
+        : r.task
+          ? (() => {
+              const k = taskKey(r.task);
+              return k ? `${k} “${clip(r.task.title, 60)}”` : `“${clip(r.task.title, 60)}”`;
+            })()
+          : null;
+      return [r.id, {
+        who: fullName(r.employee),
+        kind: r.kind as RequestKindValue,
+        leaveType: r.leaveType?.name ?? null,
+        halfDay: r.halfDay,
+        range: rangeLabel(r.startDate.toISOString(), r.endDate.toISOString()),
+        reason: r.reason,
+        decisionNote: r.decisionNote,
+        projectId: r.projectId,
+        taskId: r.taskId,
+        targetLabel,
+      }];
+    })),
     attendance: new Map(attendance.map((a) => [a.id, { who: fullName(a.employee), date: formatDate(a.date.toISOString().slice(0, 10)) }])),
     balances: new Map(balances.map((b) => [b.id, fullName(b.employee)])),
     comments: new Map(comments.map((c) => [c.id, c.taskId])),
@@ -276,6 +298,12 @@ function resolveHref(r: AuditRowInput, L: Lookups): string | null {
       return issue ? `/issues/${issue.trackerId}?issue=${r.entityId}` : null;
     }
     case "WeeklyReport": return "/reports";
+    case "Request": {
+      const req = L.requests.get(r.entityId);
+      if (req?.projectId) return `/projects/${req.projectId}`;
+      if (req?.taskId) return `/tasks/${req.taskId}`;
+      return null;
+    }
     case "Announcement": return "/announcements";
     case "CalendarDay": return "/calendar";
     case "Office":
@@ -292,7 +320,7 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
   const describeOne = (r: AuditRowInput): AuditDescription => {
     const c: Obj = isObj(r.changes) ? r.changes : {};
     const generic = (subject: string, skip: string[] = []): AuditDescription => ({ summary: `${verbFor(r.action)} ${subject}`, details: f.lines(r.changes, skip) });
-    const note = (label: string, v: unknown) => (str(v) ? [`${label}: “${clip(str(v)!, 200)}”`] : []);
+    const note = (label: string, v: unknown) => (str(v) ? [`${label}: “${clip(str(v)!, 300)}”`] : []);
 
     switch (r.entity) {
       case "Request": {
@@ -300,31 +328,61 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
         const isTimeline = q?.kind === "TIMELINE_EDIT" || c.kind === "TIMELINE_EDIT";
         const kind = q ? q.leaveType ?? REQUEST_KIND_LABELS[q.kind] : str(c.kind) ? REQUEST_KIND_LABELS[c.kind as RequestKindValue] : "a";
         const half = q?.halfDay ? ` (${q.halfDay === "FIRST_HALF" ? "first half" : q.halfDay === "SECOND_HALF" ? "second half" : "half day"})` : "";
-        const what = isTimeline ? `${kind} request` : `${kind}${half} request${q?.range ? ` for ${q.range}` : ""}`;
+        const what = isTimeline
+          ? `${kind} request${q?.targetLabel ? ` on ${q.targetLabel}` : ""}`
+          : `${kind}${half} request${q?.range ? ` for ${q.range}` : ""}`;
         const whose = q ? `${q.who}’s ${what}` : `a deleted ${what}`;
+        const requestReason = str(c.requestReason) ?? (r.action !== "undo" ? str(c.reason) : null) ?? q?.reason ?? null;
         if (r.action === "create") {
           if (isTimeline) {
-            const target = str(c.targetId)
+            const target = q?.targetLabel ?? (str(c.targetId)
               ? f.value(str(c.targetType) === "PROJECT" ? "projectId" : "taskId", str(c.targetId))
-              : "timeline";
-            return { summary: `Requested timeline edit on ${target}`, details: f.lines(c, ["kind", "targetType", "targetId"]) };
+              : "timeline");
+            return {
+              summary: `Requested timeline edit on ${target}`,
+              details: [...f.lines(c, ["kind", "targetType", "targetId", "reason", "requestReason"]), ...note("Request reason", requestReason)],
+            };
           }
           const range = q?.range || rangeLabel(str(c.start), str(c.end));
-          return { summary: `Asked for ${kind}${half}${range ? ` on ${range}` : ""}`, details: typeof c.days === "number" && c.days > 0 ? [`${c.days} day${c.days === 1 ? "" : "s"}`] : [] };
+          return {
+            summary: `Asked for ${kind}${half}${range ? ` on ${range}` : ""}`,
+            details: [
+              ...(typeof c.days === "number" && c.days > 0 ? [`${c.days} day${c.days === 1 ? "" : "s"}`] : []),
+              ...note("Request reason", requestReason),
+            ],
+          };
         }
         if (r.action === "approved" || r.action === "rejected") {
+          const decisionNote = str(c.note) ?? q?.decisionNote ?? null;
+          const decisionLabel = r.action === "rejected" ? "Rejection reason" : "Approval note";
           const details = [
             ...(str(c.lateOutcome) ? [`Counted as ${LATE_ARRIVAL_OUTCOME_LABELS[c.lateOutcome as LateArrivalOutcome] ?? c.lateOutcome}`] : []),
             ...(str(c.fixOutcome) ? [`Counted as ${FIX_OUTCOME_LABELS[c.fixOutcome as FixOutcome] ?? c.fixOutcome}`] : []),
             ...(c.excuseLate === true && !c.lateOutcome && !c.fixOutcome ? ["Late arrival excused"] : []),
-            ...(isTimeline ? f.lines(c, ["kind", "note"]) : []),
-            ...note("Note", c.note),
+            ...(isTimeline ? f.lines(c, ["kind", "note", "reason", "requestReason"]) : []),
+            ...note("Request reason", requestReason),
+            ...note(decisionLabel, decisionNote),
           ];
           return { summary: `${r.action === "approved" ? "Approved" : "Rejected"} ${whose}`, details };
         }
-        if (r.action === "cancel") return { summary: `Cancelled ${whose}`, details: str(c.from) ? [`It was ${REQUEST_STATUS_LABELS[c.from as RequestStatusValue] ?? c.from}`] : [] };
+        if (r.action === "cancel") {
+          return {
+            summary: `Cancelled ${whose}`,
+            details: [
+              ...(str(c.from) ? [`It was ${REQUEST_STATUS_LABELS[c.from as RequestStatusValue] ?? c.from}`] : []),
+              ...note("Request reason", requestReason),
+            ],
+          };
+        }
         if (r.action === "undo") {
-          return { summary: `Reopened ${whose}`, details: [...(str(c.from) ? [`It was ${REQUEST_STATUS_LABELS[c.from as RequestStatusValue] ?? c.from}, now Pending`] : []), ...note("Reason", c.reason)] };
+          return {
+            summary: `Reopened ${whose}`,
+            details: [
+              ...(str(c.from) ? [`It was ${REQUEST_STATUS_LABELS[c.from as RequestStatusValue] ?? c.from}, now Pending`] : []),
+              ...note("Reopen reason", c.reason),
+              ...note("Request reason", requestReason),
+            ],
+          };
         }
         return generic(whose);
       }

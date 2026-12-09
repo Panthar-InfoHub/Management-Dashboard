@@ -226,7 +226,7 @@ export async function submitRequestAction(input: SubmitInput) {
   const approvers = await findApprovers(employee.id);
   await notify(approvers, `${REQUEST_KIND_LABELS[input.kind]} request`, `${employee.firstName} ${employee.lastName} asked for ${REQUEST_KIND_LABELS[input.kind].toLowerCase()} on ${rangeLabel(start, end)}.`, "/approvals");
   emailRequestSubmitted(request.id, input.kind, approvers);
-  audit({ actorId: employee.id, entity: "Request", entityId: request.id, action: "create", changes: { kind: input.kind, start, end, days: count, halfDay } });
+  audit({ actorId: employee.id, entity: "Request", entityId: request.id, action: "create", changes: { kind: input.kind, start, end, days: count, halfDay, requestReason: reason } });
   refresh();
   return { success: true, id: request.id, days: count };
 }
@@ -279,7 +279,7 @@ export async function cancelRequestAction(requestId: string) {
   // Approved leave gives its days back.
   if (request.status === "APPROVED" && request.kind === "LEAVE") await recalculateBalances([employee.id], leaveYearOf(startKey));
 
-  audit({ actorId: employee.id, entity: "Request", entityId: requestId, action: "cancel", changes: { from: request.status } });
+  audit({ actorId: employee.id, entity: "Request", entityId: requestId, action: "cancel", changes: { from: request.status, requestReason: request.reason } });
   refresh();
   if (request.projectId) revalidatePath(`/projects/${request.projectId}`);
   if (request.taskId) {
@@ -490,7 +490,8 @@ export async function decideRequestAction(
       entityId: requestId,
       action: verb,
       changes: {
-        kind: "TIMELINE_EDIT",
+        kind: request.kind,
+        requestReason: request.reason,
         note: decisionNote,
         requested: { startDate: reqStartKey, endDate: reqEndKey },
         ...(decision === "APPROVE" && { approved: { startDate: finalStartKey, endDate: finalEndKey }, adjusted }),
@@ -574,7 +575,20 @@ export async function decideRequestAction(
     "/leave"
   );
   emailRequestDecided(requestId, request.kind);
-  audit({ actorId: actor.id, entity: "Request", entityId: requestId, action: verb, changes: { note: decisionNote, excuseLate, ...(fixOutcome && { fixOutcome }), ...(lateOutcome && { lateOutcome }) } });
+  audit({
+    actorId: actor.id,
+    entity: "Request",
+    entityId: requestId,
+    action: verb,
+    changes: {
+      kind: request.kind,
+      requestReason: request.reason,
+      note: decisionNote,
+      excuseLate,
+      ...(fixOutcome && { fixOutcome }),
+      ...(lateOutcome && { lateOutcome }),
+    },
+  });
   refresh();
   return { success: true };
 }
@@ -637,7 +651,7 @@ export async function undoDecisionAction(requestId: string, note: string) {
     `${actor.firstName} ${actor.lastName} reopened your ${REQUEST_KIND_LABELS[request.kind as RequestKindValue].toLowerCase()} request for ${rangeLabel(startKey, request.endDate.toISOString().slice(0, 10))}: ${reason}. It's waiting for a decision again.`,
     "/leave"
   );
-  audit({ actorId: actor.id, entity: "Request", entityId: requestId, action: "undo", changes: { from: request.status, reason } });
+  audit({ actorId: actor.id, entity: "Request", entityId: requestId, action: "undo", changes: { from: request.status, reason, requestReason: request.reason } });
   refresh();
   return { success: true };
 }

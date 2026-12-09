@@ -156,6 +156,7 @@ export async function submitTimelineEditRequestAction(input: {
       kind: "TIMELINE_EDIT",
       targetType: input.targetType,
       targetId: input.targetId,
+      requestReason: reason,
       previous: { startDate: prevStart, endDate: prevEnd },
       requested: { startDate: nextStart, endDate: nextEnd },
     },
