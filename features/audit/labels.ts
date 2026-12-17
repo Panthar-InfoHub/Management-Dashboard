@@ -31,6 +31,8 @@ export const ACTION_LABELS: Record<string, string> = {
   cancel: "Cancelled",
   undo: "Reopened",
   restore: "Restored",
+  hold: "Put On Hold",
+  resume: "Resumed",
   edit: "Edited Day",
   "make-full-day": "Made Full Day",
   "keep-half-day": "Kept Half Day",

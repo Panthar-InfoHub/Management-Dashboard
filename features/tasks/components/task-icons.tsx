@@ -13,6 +13,7 @@ export const STATUS_META: Record<string, { label: string; color: string; fill: n
   TESTING: { label: "Testing", color: "text-amber-500", fill: 0.9 },
   DONE: { label: "Done", color: "text-emerald-600", fill: 1 },
   CANCELLED: { label: "Cancelled", color: "text-neutral-400", fill: -1 },
+  ON_HOLD: { label: "On Hold", color: "text-orange-500", fill: -2 },
 };
 
 export const PRIORITY_META: Record<string, { label: string }> = {
@@ -22,7 +23,7 @@ export const PRIORITY_META: Record<string, { label: string }> = {
   LOW: { label: "Low" },
 };
 
-/** Ring that fills as work moves along; a check for Done, a cross for Cancelled. */
+/** Ring that fills as work moves along; a check for Done, a cross for Cancelled, a pause for On Hold. */
 export function StatusIcon({ status, className }: { status: string; className?: string }) {
   const meta = STATUS_META[status] ?? STATUS_META.TODO;
   const cls = cn("h-4 w-4 shrink-0", meta.color, className);
@@ -39,6 +40,14 @@ export function StatusIcon({ status, className }: { status: string; className?: 
       <svg viewBox="0 0 16 16" className={cls} aria-hidden>
         <circle cx="8" cy="8" r="7" fill="currentColor" />
         <path d="M5.8 5.8 10.2 10.2M10.2 5.8 5.8 10.2" stroke="white" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (meta.fill === -2) {
+    return (
+      <svg viewBox="0 0 16 16" className={cls} aria-hidden>
+        <circle cx="8" cy="8" r="7" fill="currentColor" />
+        <path d="M6.3 5.5v5M9.7 5.5v5" stroke="white" strokeWidth="1.7" strokeLinecap="round" />
       </svg>
     );
   }

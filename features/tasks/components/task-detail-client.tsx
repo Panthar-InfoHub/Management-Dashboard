@@ -29,7 +29,7 @@ import { RequestTimelineEditDialog } from "@/features/projects/components/timeli
 import { cancelRequestAction } from "@/features/leave/actions";
 import { PriorityIcon, PRIORITY_META, STATUS_META, StatusIcon, TASK_PRIORITIES, TASK_STATUSES } from "@/features/tasks/components/task-icons";
 import {
-  cancelTaskAction, deleteTaskAction, restoreTaskAction, setTaskAssigneesAction, setTaskBlockerAction, setTaskDueDateAction,
+  cancelTaskAction, deleteTaskAction, holdTaskAction, restoreTaskAction, resumeTaskAction, setTaskAssigneesAction, setTaskBlockerAction, setTaskDueDateAction,
   setTaskOwnerAction, updateTaskPriorityAction, updateTaskStatusAction,
 } from "@/features/tasks/actions";
 import { taskKey } from "@/features/tasks/keys";
@@ -222,6 +222,7 @@ export function TaskDetailClient({
   canRequestTimeline = false,
   canDelete = false,
   canCancel = false,
+  canHold = false,
   canOpenProject = true,
 }: {
   initialTask: TaskDetail;
@@ -238,6 +239,8 @@ export function TaskDetailClient({
   canDelete?: boolean;
   /** Owner, creator or project lead. */
   canCancel?: boolean;
+  /** Holds and resumes need task:update. */
+  canHold?: boolean;
   /** False for people assigned from outside the project: they can't open its page. */
   canOpenProject?: boolean;
 }) {
@@ -251,6 +254,8 @@ export function TaskDetailClient({
   const [doneTarget, setDoneTarget] = useState<{ id: string; title: string; isSubtask: boolean } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [holdOpen, setHoldOpen] = useState(false);
+  const [holdReason, setHoldReason] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [timelineReqOpen, setTimelineReqOpen] = useState(false);
 
@@ -329,6 +334,17 @@ export function TaskDetailClient({
       toast.error(errorMessage(err, "Task not cancelled. Try again."));
     }
   });
+  const holdTask = () => startTransition(async () => {
+    try {
+      await holdTaskAction(task.id, holdReason);
+      toast.success(`${key ?? "Task"} on hold`);
+      setHoldOpen(false);
+      setHoldReason("");
+    } catch (err) {
+      toast.error(errorMessage(err, "Task not put on hold. Try again."));
+    }
+  });
+  const resumeTask = () => run(() => {}, () => resumeTaskAction(task.id), `${key ?? "Task"} resumed`, "Task not resumed. Try again.");
   const restoreTask = () => run(() => {}, () => restoreTaskAction(task.id), `${key ?? "Task"} restored to To Do`, "Task not restored. Try again.");
   const deleteTask = () => startTransition(async () => {
     try {
@@ -379,7 +395,13 @@ export function TaskDetailClient({
           {canCancel && task.status === "CANCELLED" && (
             <Button variant="outline" size="sm" className="h-8" onClick={restoreTask} disabled={isPending}>Restore Task</Button>
           )}
-          {canEditStatus && !isClosed && (
+          {canHold && task.status === "ON_HOLD" && (
+            <Button variant="outline" size="sm" className="h-8" onClick={resumeTask} disabled={isPending}>Resume Task</Button>
+          )}
+          {canHold && !isClosed && task.status !== "ON_HOLD" && (
+            <Button variant="outline" size="sm" className="h-8" onClick={() => setHoldOpen(true)} disabled={isPending}>Hold Task</Button>
+          )}
+          {canEditStatus && !isClosed && task.status !== "ON_HOLD" && (
             <Button
               size="sm"
               className="h-8 gap-1.5"
@@ -422,7 +444,7 @@ export function TaskDetailClient({
 
             {/* Phones: the key properties right under the title (the full panel is further down). */}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 lg:hidden">
-              <StatusMenu status={task.status} disabled={!canEditStatus || task.status === "CANCELLED" || isPending} onChange={changeStatus} doneBlockedReason={openSubtasks > 0 ? `Finish ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first` : undefined} />
+              <StatusMenu status={task.status} disabled={!canEditStatus || task.status === "CANCELLED" || task.status === "ON_HOLD" || isPending} onChange={changeStatus} doneBlockedReason={openSubtasks > 0 ? `Finish ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first` : undefined} />
               <PriorityMenu priority={task.priority} disabled={!canEditDetails || isPending} onChange={changePriority} />
               {task.dueDate && <span className="text-sm text-muted-foreground" suppressHydrationWarning>Due {fmtDate(task.dueDate)}</span>}
               {owner && (
@@ -436,6 +458,13 @@ export function TaskDetailClient({
               <div className="mt-5 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.04] px-4 py-3 text-sm">
                 <p className="flex items-center gap-2 font-medium"><StatusIcon status="DONE" /> Done{task.completedAt ? ` on ${fmtDate(task.completedAt)}` : ""}</p>
                 <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{task.completionNote || "Done before notes were required."}</p>
+              </div>
+            )}
+            {task.status === "ON_HOLD" && (
+              <div className="mt-5 rounded-lg border border-orange-500/30 bg-orange-500/[0.05] px-4 py-3 text-sm">
+                <p className="flex items-center gap-2 font-medium"><StatusIcon status="ON_HOLD" /> On Hold{task.heldAt ? ` since ${fmtDate(task.heldAt)}` : ""}</p>
+                <p className="mt-1 text-muted-foreground">{task.holdReason || "No reason given."}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Not counted as overdue while on hold. Resuming returns it to {STATUS_META[task.statusBeforeHold ?? "TODO"]?.label ?? "To Do"} with the same dates.</p>
               </div>
             )}
             {task.status === "CANCELLED" && (
@@ -474,7 +503,7 @@ export function TaskDetailClient({
                 <ul className="divide-y divide-border/60 border-t border-border/60">
                   {children.map((s) => (
                     <li key={s.id} className="flex items-center gap-3 px-5 py-2">
-                      <StatusMenu compact status={s.status} disabled={!canEditStatus || s.status === "CANCELLED"} onChange={(v) => subtaskStatus(s, v)} />
+                      <StatusMenu compact status={s.status} disabled={!canEditStatus || s.status === "CANCELLED" || s.status === "ON_HOLD"} onChange={(v) => subtaskStatus(s, v)} />
                       <Link href={`/tasks/${s.id}`} className={cn("min-w-0 flex-1 truncate text-sm hover:underline", (s.status === "DONE" || s.status === "CANCELLED") && "text-muted-foreground line-through")}>
                         {s.title}
                       </Link>
@@ -526,7 +555,7 @@ export function TaskDetailClient({
           <dl className="divide-y divide-border/60">
             <div className="pb-3">
               <Prop label="Status">
-                <StatusMenu status={task.status} disabled={!canEditStatus || task.status === "CANCELLED" || isPending} onChange={changeStatus} doneBlockedReason={openSubtasks > 0 ? `Finish ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first` : undefined} />
+                <StatusMenu status={task.status} disabled={!canEditStatus || task.status === "CANCELLED" || task.status === "ON_HOLD" || isPending} onChange={changeStatus} doneBlockedReason={openSubtasks > 0 ? `Finish ${openSubtasks} open subtask${openSubtasks === 1 ? "" : "s"} first` : undefined} />
               </Prop>
               <Prop label="Priority">
                 <PriorityMenu priority={task.priority} disabled={!canEditDetails || isPending} onChange={changePriority} />
@@ -641,6 +670,25 @@ export function TaskDetailClient({
       </div>
 
       <DoneNoteDialog open={doneTarget !== null} taskTitle={doneTarget?.title} pending={isPending} onConfirm={confirmDone} onCancel={() => setDoneTarget(null)} />
+
+      <Dialog open={holdOpen} onOpenChange={(o) => !isPending && setHoldOpen(o)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Hold {key ?? "This Task"}?</DialogTitle>
+            <DialogDescription>
+              It stops counting as overdue and keeps its dates. Resume it any time to return to {STATUS_META[task.status]?.label ?? "its status"}.
+              {openSubtasks > 0 && ` Its ${openSubtasks} open subtask${openSubtasks === 1 ? " is" : "s are"} held too.`}
+            </DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); holdTask(); }}>
+            <Textarea autoFocus aria-label="Reason" rows={3} value={holdReason} onChange={(e) => setHoldReason(e.target.value)} placeholder="Why? e.g. Waiting on client feedback." disabled={isPending} />
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setHoldOpen(false)} disabled={isPending}>Keep Working</Button>
+              <Button type="submit" disabled={isPending} disabledReason={holdReason.trim().length < 3 && "Say why (at least 3 characters)."}>{isPending ? "Holding…" : "Hold Task"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={cancelOpen} onOpenChange={(o) => !isPending && setCancelOpen(o)}>
         <DialogContent className="sm:max-w-md">

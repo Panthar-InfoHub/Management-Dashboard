@@ -62,6 +62,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
       canRequestTimeline={canRequestTimeline}
       canDelete={canDelete || (!projectId && isCreator)}
       canCancel={canUpdate || isCreator || task.ownerId === employee.id}
+      canHold={canUpdate}
       canOpenProject={canOpenProject}
     />
   );

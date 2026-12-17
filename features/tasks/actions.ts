@@ -323,6 +323,7 @@ export async function updateTaskStatusAction(taskId: string, newStatus: string, 
   if (!hasGlobalPerm && !isInvolved(task, employee.id)) {
     throw new UserError("You do not have permission for this action.");
   }
+  if (task.status === "ON_HOLD") throw new UserError("This task is on hold. Resume it before changing its status.");
 
   const becomingDone = newStatus === "DONE" && task.status !== "DONE";
   const note = becomingDone ? assertDoneNote(doneNote) : undefined;
@@ -565,12 +566,59 @@ export async function cancelTaskAction(taskId: string, reason: string) {
 
   const now = new Date();
   await db.$transaction([
-    db.task.update({ where: { id: taskId }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: text, completedAt: null } }),
-    db.task.updateMany({ where: { parentId: taskId, status: { notIn: ["DONE", "CANCELLED"] } }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: text } }),
+    db.task.update({ where: { id: taskId }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: text, completedAt: null, holdReason: null, heldAt: null, statusBeforeHold: null } }),
+    db.task.updateMany({ where: { parentId: taskId, status: { notIn: ["DONE", "CANCELLED"] } }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: text, holdReason: null, heldAt: null, statusBeforeHold: null } }),
     // Nothing waits on a cancelled task.
     db.task.updateMany({ where: { blockedById: taskId }, data: { blockedById: null } }),
   ]);
   audit({ actorId: employee.id, entity: "Task", entityId: taskId, action: "cancel", changes: { status: [task.status, "CANCELLED"], reason: text } });
+  revalidateTaskViews(task);
+  return { success: true };
+}
+
+/** Put a task on hold with a reason. Open subtasks are held with it. A held task is never overdue. */
+export async function holdTaskAction(taskId: string, reason: string) {
+  const text = reason?.trim() ?? "";
+  if (text.length < 3) throw new UserError("Say why the task is on hold.");
+  const employee = await getCurrentEmployee();
+  const task = await db.task.findUnique({ where: { id: taskId }, include: taskAccessInclude });
+  if (!task) throw new UserError("Task not found");
+  if (!(await checkPermission("task:update", task.projectId ?? undefined))) throw new UserError("You need permission to update tasks to put one on hold.");
+  if (task.status === "ON_HOLD") return { success: true };
+  if (task.status === "DONE" || task.status === "CANCELLED") throw new UserError("Only open tasks can be put on hold.");
+
+  const now = new Date();
+  await db.$transaction([
+    db.task.update({ where: { id: taskId }, data: { statusBeforeHold: task.status, status: "ON_HOLD", holdReason: text, heldAt: now } }),
+    // Each subtask remembers its own status; ones already held, done or cancelled are left alone.
+    db.$executeRaw`UPDATE "Task" SET "statusBeforeHold" = "status", "status" = 'ON_HOLD', "holdReason" = ${text}, "heldAt" = ${now}
+      WHERE "parentId" = ${taskId} AND "status"::text NOT IN ('DONE', 'CANCELLED', 'ON_HOLD')`,
+  ]);
+  audit({ actorId: employee.id, entity: "Task", entityId: taskId, action: "hold", changes: { status: [task.status, "ON_HOLD"], reason: text } });
+  revalidateTaskViews(task);
+  return { success: true };
+}
+
+/** Take a task off hold: back to the status it had, nothing else changes (dates included). */
+export async function resumeTaskAction(taskId: string) {
+  const employee = await getCurrentEmployee();
+  const task = await db.task.findUnique({ where: { id: taskId }, include: taskAccessInclude });
+  if (!task) throw new UserError("Task not found");
+  if (!(await checkPermission("task:update", task.projectId ?? undefined))) throw new UserError("You need permission to update tasks to resume one.");
+  if (task.status !== "ON_HOLD") return { success: true };
+  if (task.parentId) {
+    const parent = await db.task.findUnique({ where: { id: task.parentId }, select: { status: true } });
+    if (parent?.status === "ON_HOLD") throw new UserError("The main task is on hold. Resume it first.");
+  }
+
+  const back = task.statusBeforeHold && task.statusBeforeHold !== "ON_HOLD" ? task.statusBeforeHold : "TODO";
+  await db.$transaction([
+    db.task.update({ where: { id: taskId }, data: { status: back, holdReason: null, heldAt: null, statusBeforeHold: null } }),
+    // Only subtasks held together with this task; one held on its own earlier stays held.
+    ...(task.heldAt ? [db.$executeRaw`UPDATE "Task" SET "status" = COALESCE("statusBeforeHold", 'TODO'::"TaskStatus"), "holdReason" = NULL, "heldAt" = NULL, "statusBeforeHold" = NULL
+      WHERE "parentId" = ${taskId} AND "status"::text = 'ON_HOLD' AND "heldAt" = ${task.heldAt}`] : []),
+  ]);
+  audit({ actorId: employee.id, entity: "Task", entityId: taskId, action: "resume", changes: { status: ["ON_HOLD", back], reason: task.holdReason } });
   revalidateTaskViews(task);
   return { success: true };
 }

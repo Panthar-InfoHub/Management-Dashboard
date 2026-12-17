@@ -19,7 +19,7 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ id:
     checkPermission("team:delete"),
     getTeamRecentTasks(id),
     db.task.count({ where: { project: { teamId: id }, status: open } }),
-    db.task.count({ where: { project: { teamId: id }, status: open, dueDate: { lt: now } } }),
+    db.task.count({ where: { project: { teamId: id }, status: { notIn: ["DONE", "CANCELLED", "ON_HOLD"] }, dueDate: { lt: now } } }),
     db.task.count({ where: { project: { teamId: id }, status: "DONE", completedAt: { gte: new Date(now.getTime() - 7 * 86400000) } } }),
   ]);
   const canEdit = canUpdateGlobal || team?.leadId === employee.id;

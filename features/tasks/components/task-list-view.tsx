@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 type Task = BoardRow;
 type Person = { id: string; firstName: string; lastName: string; avatarUrl?: string | null };
 
-const STATUS_ORDER = ["TODO", "IN_PROGRESS", "REVIEW", "TESTING", "DONE", "CANCELLED"];
+const STATUS_ORDER = ["TODO", "IN_PROGRESS", "REVIEW", "TESTING", "DONE", "ON_HOLD", "CANCELLED"];
 const STATUS_LABELS: Record<string, string> = Object.fromEntries(Object.entries(STATUS_META).map(([k, v]) => [k, v.label]));
 const PRIORITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 const PRIORITY_LABELS: Record<string, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
@@ -174,7 +174,7 @@ export function TaskListView({ tasks, employees, canEditTimeline = false }: { ta
             <ul className="divide-y divide-border/60 rounded-lg border border-border/70 bg-background">
               {g.rows.map((task) => {
                 const owner = ownerOf(task);
-                const overdue = !!task.dueDate && task.status !== "DONE" && task.status !== "CANCELLED" && new Date(task.dueDate) < new Date(new Date().toDateString());
+                const overdue = !!task.dueDate && task.status !== "DONE" && task.status !== "CANCELLED" && task.status !== "ON_HOLD" && new Date(task.dueDate) < new Date(new Date().toDateString());
                 return (
                   <li key={task.id} className="flex items-start gap-3 px-3 py-2.5">
                     <Checkbox className="mt-1" aria-label={`Select ${task.title}`} checked={selected.has(task.id)} onCheckedChange={() => toggle(task.id)} />
@@ -247,7 +247,7 @@ function GroupRows({ label, rows, selected, onToggle }: { label: string | null; 
         const owner = ownerOf(task);
         const others = (task.assignees?.length ?? 0) - (owner ? 1 : 0);
         const date = task.dueDate ? new Date(task.dueDate) : null;
-        const overdue = date && !["DONE", "CANCELLED"].includes(task.status) && !isToday(date) && isPast(endOfDay(date));
+        const overdue = date && !["DONE", "CANCELLED", "ON_HOLD"].includes(task.status) && !isToday(date) && isPast(endOfDay(date));
         return (
           <TableRow key={task.id} data-state={selected.has(task.id) ? "selected" : undefined}>
             <TableCell><Checkbox aria-label={`Select ${task.title}`} checked={selected.has(task.id)} onCheckedChange={() => onToggle(task.id)} /></TableCell>

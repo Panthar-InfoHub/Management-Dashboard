@@ -69,7 +69,9 @@ async function MyTasksBody() {
   const { meId, assigned, toReview } = await getMyTasks();
   const today = todayKey(TZ);
   const groups = new Map<DueBucket, Row[]>(DUE_BUCKETS.map((b) => [b.id, []]));
-  for (const t of assigned) groups.get(dueBucket(t.dueDate ? todayKey(TZ, new Date(t.dueDate)) : null, today))!.push(t);
+  const held = assigned.filter((t) => t.status === "ON_HOLD");
+  // Held tasks never count as overdue or due: they sit in their own group.
+  for (const t of assigned.filter((t) => t.status !== "ON_HOLD")) groups.get(dueBucket(t.dueDate ? todayKey(TZ, new Date(t.dueDate)) : null, today))!.push(t);
 
   if (assigned.length === 0 && toReview.length === 0) {
     return (
@@ -82,7 +84,7 @@ async function MyTasksBody() {
   return (
     <div className="space-y-6">
       <p className="text-xs text-muted-foreground">
-        {assigned.length} open · {assigned.filter((t) => t.ownerId === meId).length} you own · {groups.get("overdue")!.length} overdue
+        {assigned.length - held.length} open · {held.length} on hold · {assigned.filter((t) => t.ownerId === meId).length} you own · {groups.get("overdue")!.length} overdue
       </p>
       {toReview.length > 0 && (
         <section className="overflow-hidden rounded-lg border border-purple-500/30">
@@ -106,6 +108,12 @@ async function MyTasksBody() {
           </section>
         );
       })}
+      {held.length > 0 && (
+        <section className="overflow-hidden rounded-lg border border-orange-500/30">
+          <h2 className="border-b border-border/40 bg-orange-500/5 px-4 py-2 text-xs font-semibold">On Hold · {held.length}</h2>
+          <ul className="divide-y divide-border/40">{held.map((t) => <TaskRow key={t.id} task={t} meId={meId} />)}</ul>
+        </section>
+      )}
     </div>
   );
 }

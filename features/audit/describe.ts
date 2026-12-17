@@ -273,7 +273,7 @@ function makeFormatter(L: Lookups) {
 
 const VERBS: Record<string, string> = {
   create: "Created", update: "Edited", delete: "Deleted", status: "Changed status of", members: "Changed members of",
-  assign: "Changed assignees on", owner: "Changed owner of", cancel: "Cancelled", restore: "Restored", blocker: "Changed blocker on",
+  assign: "Changed assignees on", owner: "Changed owner of", cancel: "Cancelled", restore: "Restored", hold: "Put on hold", resume: "Resumed", blocker: "Changed blocker on",
 };
 
 function verbFor(action: string) {
@@ -412,6 +412,8 @@ export async function describeAuditRows(rows: AuditRowInput[]): Promise<AuditDes
         if (r.action === "delete") return { summary: `Deleted task ${label}`, details: f.lines(c, ["title"]) };
         if (r.action === "cancel") return { summary: `Cancelled task ${label}`, details: note("Reason", c.reason) };
         if (r.action === "restore") return { summary: `Restored task ${label}`, details: [] };
+        if (r.action === "hold") return { summary: `Put task ${label} on hold`, details: note("Reason", c.reason) };
+        if (r.action === "resume") return { summary: `Resumed task ${label}`, details: [] };
         return generic(`task ${label}`);
       }
 

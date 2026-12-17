@@ -35,4 +35,4 @@ export function parseTaskKey(value: string): { key: string; number: number } | n
   return m ? { key: m[1], number: Number(m[2]) } : null;
 }
 
-export const DONE_NOTE_MIN = 10;
+export const DONE_NOTE_MIN = 3;

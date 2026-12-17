@@ -13,8 +13,9 @@ const GROUPS = [
   { id: "TESTING", label: "Testing" },
   { id: "TODO", label: "To Do" },
   { id: "DONE", label: "Done" },
+  { id: "ON_HOLD", label: "On Hold" },
 ] as const;
-const STATUS_LABEL: Record<string, string> = { TODO: "To Do", IN_PROGRESS: "In Progress", REVIEW: "Review", TESTING: "Testing", DONE: "Done" };
+const STATUS_LABEL: Record<string, string> = { TODO: "To Do", IN_PROGRESS: "In Progress", REVIEW: "Review", TESTING: "Testing", DONE: "Done", ON_HOLD: "On Hold" };
 
 export function ProjectTaskTimeline({ project }: { project: ProjectDetail }) {
   const today = dayKey(new Date())!;
@@ -24,8 +25,8 @@ export function ProjectTaskTimeline({ project }: { project: ProjectDetail }) {
 
   const row = (t: ProjectTaskRow, indent = false): TimelineRow => {
     const end = dayKey(t.dueDate);
-    const late = t.status !== "DONE" && !!end && end < today;
-    const tone: TimelineTone = t.status === "DONE" ? "done" : late ? "late" : t.status === "TODO" ? "todo" : "active";
+    const late = t.status !== "DONE" && t.status !== "ON_HOLD" && !!end && end < today;
+    const tone: TimelineTone = t.status === "DONE" ? "done" : late ? "late" : t.status === "TODO" || t.status === "ON_HOLD" ? "todo" : "active";
     const who = t.owner ?? t.assignees[0];
     return {
       id: t.id,

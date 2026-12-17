@@ -20,7 +20,7 @@ const personSelect = { id: true, firstName: true, lastName: true, avatarUrl: tru
 
 const boardSelect = {
   id: true, title: true, status: true, priority: true, order: true, dueDate: true, number: true, projectId: true,
-  parentId: true, ownerId: true, updatedAt: true, completedAt: true,
+  parentId: true, ownerId: true, updatedAt: true, completedAt: true, holdReason: true,
   assignees: { select: personSelect },
   owner: { select: personSelect },
   project: { select: { id: true, name: true, key: true, team: { select: { id: true, name: true } } } },
@@ -51,7 +51,7 @@ export async function getKanbanTasks(_filters?: TaskFilters) {
   };
 
   const [open, done, cancelled] = await Promise.all([
-    db.task.findMany({ where: { ...access, status: { in: ["TODO", "IN_PROGRESS", "REVIEW", "TESTING"] } }, select: boardSelect, orderBy: [{ order: "asc" }, { updatedAt: "desc" }] }),
+    db.task.findMany({ where: { ...access, status: { in: ["TODO", "IN_PROGRESS", "REVIEW", "TESTING", "ON_HOLD"] } }, select: boardSelect, orderBy: [{ order: "asc" }, { updatedAt: "desc" }] }),
     db.task.findMany({ where: { ...access, status: "DONE" }, select: boardSelect, orderBy: { completedAt: { sort: "desc", nulls: "last" } }, take: 60 }),
     db.task.findMany({ where: { ...access, status: "CANCELLED" }, select: boardSelect, orderBy: { updatedAt: "desc" }, take: 30 }),
   ]);

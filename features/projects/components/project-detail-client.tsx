@@ -31,7 +31,7 @@ import { ProjectTaskTimeline } from "@/features/projects/components/project-task
 
 const statusColors: Record<string, string> = { ACTIVE: "bg-blue-500/10 text-blue-600 border-blue-500/20", PLANNING: "bg-purple-500/10 text-purple-600 border-purple-500/20", PAUSED: "bg-orange-500/10 text-orange-600 border-orange-500/20", COMPLETED: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20", ARCHIVED: "bg-gray-500/10 text-gray-600 border-gray-500/20" };
 const priorityColors: Record<string, string> = { CRITICAL: "bg-red-500/10 text-red-600 border-red-500/20", HIGH: "bg-orange-500/10 text-orange-600 border-orange-500/20", MEDIUM: "bg-blue-500/10 text-blue-600 border-blue-500/20", LOW: "bg-gray-500/10 text-gray-600 border-gray-500/20" };
-const taskStatusColors: Record<string, string> = { CANCELLED: "bg-gray-500/10 text-gray-500 border-gray-500/20 line-through", TODO: "bg-slate-500/10 text-slate-600 border-slate-500/20", IN_PROGRESS: "bg-blue-500/10 text-blue-600 border-blue-500/20", REVIEW: "bg-purple-500/10 text-purple-600 border-purple-500/20", TESTING: "bg-amber-500/10 text-amber-600 border-amber-500/20", DONE: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" };
+const taskStatusColors: Record<string, string> = { CANCELLED: "bg-gray-500/10 text-gray-500 border-gray-500/20 line-through", TODO: "bg-slate-500/10 text-slate-600 border-slate-500/20", IN_PROGRESS: "bg-blue-500/10 text-blue-600 border-blue-500/20", REVIEW: "bg-purple-500/10 text-purple-600 border-purple-500/20", TESTING: "bg-amber-500/10 text-amber-600 border-amber-500/20", ON_HOLD: "bg-orange-500/10 text-orange-600 border-orange-500/20", DONE: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" };
 
 const toKey = (d: string | Date | null | undefined) => (d ? new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
 
@@ -139,10 +139,10 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
   };
 
   const openTasks = project.tasks.filter((t: ProjectTaskRow) => !["DONE", "CANCELLED"].includes(t.status));
-  const overdueTasks = openTasks.filter((t: ProjectTaskRow) => t.dueDate && new Date(t.dueDate).getTime() < now).length;
+  const overdueTasks = openTasks.filter((t: ProjectTaskRow) => t.status !== "ON_HOLD" && t.dueDate && new Date(t.dueDate).getTime() < now).length;
   const daysLeft = project.endDate ? Math.ceil((new Date(project.endDate).getTime() - now) / 86400000) : null;
   const fmt = (d: string | Date) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  const TASK_LABEL: Record<string, string> = { TODO: "To Do", IN_PROGRESS: "In Progress", REVIEW: "Review", TESTING: "Testing", DONE: "Done", CANCELLED: "Cancelled" };
+  const TASK_LABEL: Record<string, string> = { TODO: "To Do", IN_PROGRESS: "In Progress", REVIEW: "Review", TESTING: "Testing", DONE: "Done", ON_HOLD: "On Hold", CANCELLED: "Cancelled" };
   const STATUS_LABEL: Record<string, string> = { ACTIVE: "Active", PLANNING: "Planning", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived" };
   const PRIORITY_LABEL: Record<string, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
 
@@ -259,7 +259,7 @@ export function ProjectDetailClient({ project, allEmployees = [], allTeams = [],
                     const children = tasksByParent[task.id] || [];
                     const expanded = expandedTasks[task.id];
                     const owner = task.owner ?? task.assignees?.[0];
-                    const late = task.dueDate && !["DONE", "CANCELLED"].includes(task.status) && new Date(task.dueDate).getTime() < now;
+                    const late = task.dueDate && !["DONE", "CANCELLED", "ON_HOLD"].includes(task.status) && new Date(task.dueDate).getTime() < now;
                     const row = (t: ProjectTaskRow, sub = false) => (
                       <div className={cn("flex items-center gap-3 px-5 py-2.5 hover:bg-muted/40", sub && "pl-12")} onMouseEnter={() => router.prefetch(`/tasks/${t.id}`)}>
                         <span className={cn("h-2 w-2 shrink-0 rounded-full", taskStatusColors[t.status]?.split(" ")[0])} title={TASK_LABEL[t.status]} />

@@ -34,6 +34,7 @@ const COLUMNS = [
   { id: "TESTING", title: "Testing", dot: "bg-amber-500" },
   { id: "DONE", title: "Done", dot: "bg-emerald-500" },
 ] as const;
+const ON_HOLD_COLUMN = { id: "ON_HOLD", title: "On Hold", dot: "bg-orange-400" } as const;
 const CANCELLED_COLUMN = { id: "CANCELLED", title: "Cancelled", dot: "bg-neutral-300" } as const;
 const PRIORITY: Record<string, { label: string; cls: string }> = {
   CRITICAL: { label: "Critical", cls: "bg-red-500/10 text-red-700 dark:text-red-400" },
@@ -88,7 +89,8 @@ const TaskCard = memo(function TaskCard({
   const closed = task.status === "DONE" || task.status === "CANCELLED";
   const due = task.dueDate ? new Date(task.dueDate) : null;
   const dueKey = due ? dayKey(due) : null;
-  const dueTone = !dueKey || closed ? "muted" : dueKey < today ? "overdue" : dueKey === today ? "today" : "muted";
+  const held = task.status === "ON_HOLD";
+  const dueTone = !dueKey || closed || held ? "muted" : dueKey < today ? "overdue" : dueKey === today ? "today" : "muted";
   const priority = PRIORITY[task.priority];
 
   return (
@@ -109,7 +111,7 @@ const TaskCard = memo(function TaskCard({
         {(task.priority === "HIGH" || task.priority === "CRITICAL") && (
           <span className={cn("shrink-0 rounded px-1.5 py-px text-[10px] font-medium", priority.cls)}>{priority.label}</span>
         )}
-        {task.status !== "CANCELLED" && (
+        {task.status !== "CANCELLED" && !held && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               {/* Above the card's full-size link, so tapping it doesn't open the task. */}
@@ -147,6 +149,7 @@ const TaskCard = memo(function TaskCard({
             {due.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: TZ })}
           </span>
         )}
+        {held && <span className="rounded bg-orange-500/10 px-1.5 py-px text-[10px] font-medium text-orange-700 dark:text-orange-400" title={task.holdReason ?? undefined}>On Hold</span>}
         {subTotal > 0 && (
           <span className="flex items-center gap-1 tabular-nums" title={`${subDone} of ${subTotal} subtasks done`}><ListChecks className="h-3 w-3" />{subDone}/{subTotal}</span>
         )}
@@ -226,7 +229,7 @@ export function KanbanBoard({
   const dueBucket = useCallback((t: Task) => {
     if (!t.dueDate) return "NONE";
     const k = dayKey(new Date(t.dueDate));
-    const open = t.status !== "DONE" && t.status !== "CANCELLED";
+    const open = t.status !== "DONE" && t.status !== "CANCELLED" && t.status !== "ON_HOLD";
     if (open && k < today) return "OVERDUE";
     if (k >= today && k <= weekKey) return "WEEK";
     return "LATER";
@@ -275,7 +278,7 @@ export function KanbanBoard({
   }, [base, dueBucket, currentEmployeeId]);
 
   const byColumn = useMemo(() => {
-    const map: Record<string, Task[]> = { TODO: [], IN_PROGRESS: [], REVIEW: [], TESTING: [], DONE: [], CANCELLED: [] };
+    const map: Record<string, Task[]> = { TODO: [], IN_PROGRESS: [], REVIEW: [], TESTING: [], DONE: [], ON_HOLD: [], CANCELLED: [] };
     for (const t of filtered) (map[t.status] ??= []).push(t);
     for (const k of ["TODO", "IN_PROGRESS", "REVIEW", "TESTING"]) map[k].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || +new Date(b.updatedAt) - +new Date(a.updatedAt));
     map.DONE.sort((a, b) => +new Date(b.completedAt ?? 0) - +new Date(a.completedAt ?? 0));
@@ -339,6 +342,14 @@ export function KanbanBoard({
   const moveTask = async (taskId: string, columnId: string, at: number | null) => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
+    if (task.status === "ON_HOLD") {
+      toast.info("Open the task and use Resume Task to take it off hold");
+      return;
+    }
+    if (columnId === "ON_HOLD") {
+      toast.info("Open the task and use Hold Task to give a reason");
+      return;
+    }
     if (columnId === "CANCELLED" && task.status !== "CANCELLED") {
       toast.info("Open the task and use Cancel Task to give a reason");
       return;
@@ -414,8 +425,9 @@ export function KanbanBoard({
     setSearchDraft("");
     set({ search: null, team: null, project: null, assignee: null, priority: null, due: null });
   };
-  const columns = showCancelled ? [...COLUMNS, CANCELLED_COLUMN] : COLUMNS;
-  const openCount = filtered.filter((t) => t.status !== "DONE" && t.status !== "CANCELLED").length;
+  const hasHeld = byColumn.ON_HOLD.length > 0;
+  const columns = [...COLUMNS, ...(hasHeld ? [ON_HOLD_COLUMN] : []), ...(showCancelled ? [CANCELLED_COLUMN] : [])];
+  const openCount = filtered.filter((t) => t.status !== "DONE" && t.status !== "CANCELLED" && t.status !== "ON_HOLD").length;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
