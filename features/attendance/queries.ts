@@ -329,25 +329,35 @@ export async function getTodayBoard(viewer: AuthEmployee, dateKey?: string) {
   };
 }
 
-/** A month for a group: people × days. `monthKey` is "YYYY-MM". */
-export async function getTeamMonth(viewer: AuthEmployee, monthKey: string, teamId?: string | null) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) throw new UserError("Invalid month.");
+/** Longest span the grid and the export cover, so one request stays reasonable. */
+export const MAX_RANGE_DAYS = 366;
+
+/** A span of days for a group: people × days. Both ends are "YYYY-MM-DD" and inclusive. */
+export async function getTeamRange(viewer: AuthEmployee, first: string, last: string, teamId?: string | null) {
+  const f = fromDateKey(first);
+  const l = fromDateKey(last);
+  if (l < f) throw new UserError("The end date is before the start date. Pick an end date on or after the start.");
+  if ((l.getTime() - f.getTime()) / 86_400_000 + 1 > MAX_RANGE_DAYS) throw new UserError(`Choose a range of ${MAX_RANGE_DAYS} days or fewer.`);
   const scope = await getAttendanceScope(viewer);
   if (!scope) return null;
-  const [year, month] = monthKey.split("-").map(Number);
-  const first = `${monthKey}-01`;
-  const last = toDateKey(new Date(Date.UTC(year, month, 0)));
   const [people, teams] = await Promise.all([
     scopedPeople(scope, teamId, first),
     scope.all ? db.team.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }) : Promise.resolve(scope.teams),
   ]);
   const [group, canEdit, offices] = await Promise.all([groupDays(people, first, last), hasPermission(viewer, "attendance:edit"), getOffices()]);
   return {
-    monthKey, scope: scope.label, teams, teamId: teamId ?? null, ...group,
+    monthKey: first.slice(0, 7), from: first, to: last, scope: scope.label, teams, teamId: teamId ?? null, ...group,
     /** Admins and HR can click a day to edit it (never their own). */
     canEdit,
     viewerId: viewer.id,
     lateAfter: (offices.find((o) => o.isDefault) ?? offices[0])?.lateAfter ?? "11:00",
     graceMinutes: (offices.find((o) => o.isDefault) ?? offices[0])?.graceMinutes ?? 15,
   };
+}
+
+/** A month for a group: people × days. `monthKey` is "YYYY-MM". */
+export async function getTeamMonth(viewer: AuthEmployee, monthKey: string, teamId?: string | null) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) throw new UserError("Invalid month.");
+  const [year, month] = monthKey.split("-").map(Number);
+  return getTeamRange(viewer, `${monthKey}-01`, toDateKey(new Date(Date.UTC(year, month, 0))), teamId);
 }

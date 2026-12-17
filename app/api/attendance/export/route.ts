@@ -1,4 +1,4 @@
-// Monthly attendance as an Excel file: a Summary sheet, a Daily grid sheet and
+// Attendance for a date range (or a month) as an Excel file: a Summary sheet, a Daily grid sheet and
 // a Detail sheet (one row per person per day). Needs attendance:export; the
 // people included follow the same scope as Team Attendance. Daily-update
 // status is always included; the update text only for people who may read
@@ -6,9 +6,10 @@
 import ExcelJS from "exceljs";
 import { getCurrentEmployee } from "@/lib/auth";
 import { hasPermission } from "@/features/access/permissions";
-import { getTeamMonth } from "@/features/attendance/queries";
+import { getTeamMonth, getTeamRange } from "@/features/attendance/queries";
 import { fromDateKey, WEEKDAYS } from "@/features/attendance/calendar";
 import { ATTENDANCE_STATUS_LABELS, type AttendanceStatusValue, to12h } from "@/features/attendance/rules";
+import { UserError } from "@/lib/errors";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 
@@ -29,11 +30,24 @@ export async function GET(request: Request) {
   }
 
   const url = new URL(request.url);
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
   const month = url.searchParams.get("month") ?? "";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return new Response("Choose a month, e.g. ?month=2026-11.", { status: 400 });
-
-  const data = await getTeamMonth(viewer, month, url.searchParams.get("team"));
+  let data;
+  try {
+    if (from || to) {
+      if (!from || !to) return new Response("Choose both a start and an end date.", { status: 400 });
+      data = await getTeamRange(viewer, from, to, url.searchParams.get("team"));
+    } else {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return new Response("Choose a date range, e.g. ?from=2026-11-01&to=2026-11-30.", { status: 400 });
+      data = await getTeamMonth(viewer, month, url.searchParams.get("team"));
+    }
+  } catch (err) {
+    if (err instanceof UserError) return new Response(err.message, { status: 400 });
+    throw err;
+  }
   if (!data) return new Response("No attendance you can view.", { status: 403 });
+  const label = from && to ? `${from}-to-${to}` : month;
 
   const withText = await hasPermission(viewer, "update:view-all");
   const texts = new Map<string, string>();
@@ -149,12 +163,12 @@ export async function GET(request: Request) {
   for (const ws of [summary, daily, detail]) ws.views = [{ state: "frozen", xSplit: ws === detail ? 0 : 1, ySplit: 1 }];
 
   const buffer = await wb.xlsx.writeBuffer();
-  audit({ actorId: viewer.id, entity: "Attendance", entityId: month, action: "export", changes: { team: data.teamId, people: data.people.length } });
+  audit({ actorId: viewer.id, entity: "Attendance", entityId: label, action: "export", changes: { team: data.teamId, people: data.people.length } });
 
   return new Response(buffer as ArrayBuffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="attendance-${month}.xlsx"`,
+      "Content-Disposition": `attachment; filename="attendance-${label}.xlsx"`,
       "Cache-Control": "no-store",
     },
   });
