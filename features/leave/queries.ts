@@ -239,13 +239,13 @@ export async function getInbox(viewer: AuthEmployee) {
   const [requests, reviews, decided] = await Promise.all([
     db.request.findMany({
       where: { status: "PENDING", ...requestScopeWhere },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
       select: { ...requestSelect, employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } } },
     }),
     leaveWho
       ? db.attendance.findMany({
           where: { reviewStatus: "PENDING", employee: leaveWho },
-          orderBy: { date: "asc" },
+          orderBy: [{ date: "desc" }, { id: "desc" }],
           select: {
             id: true, date: true, status: true, checkInAt: true, checkOutAt: true, workMinutes: true, isLate: true,
             employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } },
@@ -254,7 +254,7 @@ export async function getInbox(viewer: AuthEmployee) {
       : Promise.resolve([]),
     db.request.findMany({
       where: { status: { in: ["APPROVED", "REJECTED"] }, ...requestScopeWhere },
-      orderBy: { decidedAt: "desc" },
+      orderBy: [{ decidedAt: "desc" }, { id: "desc" }],
       take: 30,
       select: { ...requestSelect, employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: true } } },
     }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, X } from "lucide-react";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -397,6 +397,28 @@ const HINTS: Record<Kind, string> = {
   REVIEW: "Half days from before Late Arrival requests. New late days don't come here; people send a Late Arrival request instead.",
 };
 
+function istDateKey(iso: string): string {
+  const ist = new Date(new Date(iso).getTime() + 330 * 60_000);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function DateSectionHeader({ dateKey, today, count }: { dateKey: string; today: string; count: number }) {
+  return (
+    <div className="flex items-center justify-between border-b border-border/60 pb-2">
+      <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+        <span>{formatDay(dateKey)}</span>
+        <span className="text-xs font-normal text-muted-foreground">{relativeDay(dateKey, today)}</span>
+      </h2>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {count} {count === 1 ? "request" : "requests"}
+      </span>
+    </div>
+  );
+}
+
 export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
   const [view, setView] = useState<"pending" | "decided">("pending");
   const [kind, setKind] = useState<Kind>("ALL");
@@ -409,8 +431,56 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
     TIMELINE_EDIT: inbox.requests.filter((r) => r.kind === "TIMELINE_EDIT").length,
     REVIEW: inbox.reviews.length,
   };
-  const requests = inbox.requests.filter((r) => kind === "ALL" || r.kind === kind);
-  const reviews = kind === "ALL" || kind === "REVIEW" ? inbox.reviews : [];
+  const requests = useMemo(
+    () => inbox.requests.filter((r) => kind === "ALL" || r.kind === kind),
+    [inbox.requests, kind]
+  );
+  const reviews = useMemo(
+    () => (kind === "ALL" || kind === "REVIEW" ? inbox.reviews : []),
+    [inbox.reviews, kind]
+  );
+
+  type PendingItem =
+    | { type: "request"; dateKey: string; sortAt: number; data: PendingRequest }
+    | { type: "review"; dateKey: string; sortAt: number; data: Inbox["reviews"][number] };
+
+  const pendingGroups = useMemo(() => {
+    const map = new Map<string, PendingItem[]>();
+    for (const r of requests) {
+      const dateKey = r.startDate;
+      const list = map.get(dateKey) ?? [];
+      list.push({ type: "request", dateKey, sortAt: Date.parse(r.createdAt), data: r });
+      map.set(dateKey, list);
+    }
+    for (const a of reviews) {
+      const dateKey = a.date;
+      const list = map.get(dateKey) ?? [];
+      list.push({ type: "review", dateKey, sortAt: 0, data: a });
+      map.set(dateKey, list);
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([dateKey, items]) => ({
+        dateKey,
+        items: items.sort((a, b) => b.sortAt - a.sortAt),
+      }));
+  }, [requests, reviews]);
+
+  const decidedGroups = useMemo(() => {
+    const map = new Map<string, Inbox["decided"]>();
+    for (const r of inbox.decided) {
+      const dateKey = r.decidedAt ? istDateKey(r.decidedAt) : r.startDate;
+      const list = map.get(dateKey) ?? [];
+      list.push(r);
+      map.set(dateKey, list);
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([dateKey, items]) => ({
+        dateKey,
+        items: [...items].sort((a, b) => (b.decidedAt ? Date.parse(b.decidedAt) : 0) - (a.decidedAt ? Date.parse(a.decidedAt) : 0)),
+      }));
+  }, [inbox.decided]);
 
   return (
     <div className="space-y-4">
@@ -445,127 +515,145 @@ export function ApprovalsInbox({ inbox }: { inbox: Inbox }) {
           {requests.length + reviews.length === 0 ? (
             <p className="py-16 text-center text-sm text-muted-foreground">Nothing waiting. New requests from your people show up here.</p>
           ) : (
-            <ul className="divide-y divide-border/60">
-              {requests.map((r) => r.kind === "ATTENDANCE_FIX" ? (
-                <Row key={r.id} person={r.employee} kind={KIND_LABEL.ATTENDANCE_FIX} actions={<FixDecisionButtons r={r} />}>
-                  <DayWithDistance day={r.startDate} today={inbox.today} />
-                  <FixComparison r={r} />
-                  {r.fixPlan && (r.fixPlan.arrivedLate || r.fixPlan.shortDay) && (
-                    <p className="text-xs text-amber-700 dark:text-amber-400">{fixRuleText(r.fixPlan, r.fixCheckIn)} You choose when approving.</p>
-                  )}
-                  <Reason text={r.reason} />
-                </Row>
-              ) : r.kind === "LATE_ARRIVAL" ? (
-                <Row key={r.id} person={r.employee} kind={KIND_LABEL.LATE_ARRIVAL} actions={<LateArrivalButtons r={r} />}>
-                  <DayWithDistance day={r.startDate} today={inbox.today} />
-                  <p className="text-sm text-muted-foreground">
-                    {r.arriveBy && <>Arriving by <span className="font-mono tabular-nums text-foreground">{to12h(r.arriveBy)}</span> · </>}
-                    {r.recorded?.checkIn
-                      ? <>Clocked in <span className="font-mono tabular-nums text-foreground">{to12h(r.recorded.checkIn)}</span> · now {ATTENDANCE_STATUS_LABELS[r.recorded.status as AttendanceStatusValue] ?? r.recorded.status}</>
-                      : "Asked in advance; not clocked in yet"}
-                  </p>
-                  {lateBeyondArriveBy(r, inbox.grace) && (
-                    <p className="text-xs text-amber-700 dark:text-amber-400">Clocked in later than they said (more than {inbox.grace} min after {to12h(r.arriveBy)}). Approving still counts the day as you choose.</p>
-                  )}
-                  <Reason text={r.reason} />
-                </Row>
-              ) : r.kind === "LEAVE" ? (
-                <Row key={r.id} person={r.employee} kind={KIND_LABEL.LEAVE} actions={<DecisionButtons id={r.id} who={r.employee.name} what={`${formatRange(r.startDate, r.endDate)} · ${requestSummary(r)}`} />}>
-                  <p>
-                    <span className="font-medium">{formatRange(r.startDate, r.endDate)}</span>
-                    <span className="text-muted-foreground"> · {r.leaveType ?? "Leave"} · <span className="tabular-nums">{r.days} day{r.days === 1 ? "" : "s"}</span>{r.halfDay && ` · ${r.halfDay === "FIRST_HALF" ? "first half" : "second half"}`}</span>
-                  </p>
-                  <Reason text={r.reason} />
-                </Row>
-              ) : r.kind === "TIMELINE_EDIT" ? (
-                <Row key={r.id} person={r.employee} kind={KIND_LABEL.TIMELINE_EDIT} actions={<TimelineDecisionButtons r={r} />}>
-                  <p className="font-medium">
-                    {r.timelineTarget ? (
-                      <Link href={r.timelineTarget.href} className="hover:underline">{r.timelineTarget.label}</Link>
-                    ) : "Project / Task"}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-x-2 text-sm">
-                    <span className="text-muted-foreground">
-                      Start {fmtDate(r.previousStartDate, "Not set")} · {r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due"} {fmtDate(r.previousEndDate, r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date")}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                    <span className="font-medium">
-                      Start {fmtDate(r.requestedStartDate, "Not set")} · {r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due"} {fmtDate(r.requestedEndDate, r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date")}
-                    </span>
-                  </p>
-                  <Reason text={r.reason} />
-                </Row>
-              ) : (
-                <Row
-                  key={r.id}
-                  person={r.employee}
-                  kind={KIND_LABEL.WFH}
-                  actions={<DecisionButtons
-                    id={r.id}
-                    who={r.employee.name}
-                    canExcuse
-                    lateHint={r.clockIns.some((c) => c.isLate) ? `They clocked in late (${r.clockIns.filter((c) => c.isLate).map((c) => to12h(c.checkIn)).join(", ")}). Turn on to clear the late mark.` : undefined}
-                    what={`${formatRange(r.startDate, r.endDate)} · WFH.${r.clockIns.some((c) => c.awaiting) ? " Rejecting marks their home clock-ins as Absent." : ""}`}
-                  />}
-                >
-                  <p><span className="font-medium">{formatRange(r.startDate, r.endDate)}</span><span className="text-muted-foreground tabular-nums"> · {r.days} office day{r.days === 1 ? "" : "s"}</span></p>
-                  {r.clockIns.length > 0 && (
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      Already clocked in from home: {r.clockIns.map((c) => `${formatDay(c.date)} at ${to12h(c.checkIn)}${c.isLate ? " (late)" : ""}`).join(" · ")}
-                    </p>
-                  )}
-                  <Reason text={r.reason} />
-                </Row>
+            <div className="space-y-6">
+              {pendingGroups.map((group) => (
+                <section key={group.dateKey} className="space-y-1">
+                  <DateSectionHeader dateKey={group.dateKey} today={inbox.today} count={group.items.length} />
+                  <ul className="divide-y divide-border/60">
+                    {group.items.map((item) => {
+                      if (item.type === "review") {
+                        const a = item.data;
+                        const why = a.isLate ? `Arrived ${to12h(a.checkIn)}, after the late cut-off` : `Worked ${a.workMinutes != null ? formatDuration(a.workMinutes) : "under the minimum hours"}`;
+                        return (
+                          <Row key={a.id} person={a.employee} kind={KIND_LABEL.REVIEW} actions={<ReviewButtons id={a.id} who={a.employee.name} late={a.isLate} what={`${formatDay(a.date)}: ${why.toLowerCase()}`} />}>
+                            <p><span className="font-medium">{formatDay(a.date)}</span><span className="text-muted-foreground"> · {why}</span></p>
+                            <p className="font-mono text-xs text-muted-foreground tabular-nums">In {a.checkIn ? to12h(a.checkIn) : "—"} · Out {a.checkOut ? to12h(a.checkOut) : "—"}{a.workMinutes != null ? ` · ${formatDuration(a.workMinutes)}` : ""}</p>
+                          </Row>
+                        );
+                      }
+                      const r = item.data;
+                      return r.kind === "ATTENDANCE_FIX" ? (
+                        <Row key={r.id} person={r.employee} kind={KIND_LABEL.ATTENDANCE_FIX} actions={<FixDecisionButtons r={r} />}>
+                          <DayWithDistance day={r.startDate} today={inbox.today} />
+                          <FixComparison r={r} />
+                          {r.fixPlan && (r.fixPlan.arrivedLate || r.fixPlan.shortDay) && (
+                            <p className="text-xs text-amber-700 dark:text-amber-400">{fixRuleText(r.fixPlan, r.fixCheckIn)} You choose when approving.</p>
+                          )}
+                          <Reason text={r.reason} />
+                        </Row>
+                      ) : r.kind === "LATE_ARRIVAL" ? (
+                        <Row key={r.id} person={r.employee} kind={KIND_LABEL.LATE_ARRIVAL} actions={<LateArrivalButtons r={r} />}>
+                          <DayWithDistance day={r.startDate} today={inbox.today} />
+                          <p className="text-sm text-muted-foreground">
+                            {r.arriveBy && <>Arriving by <span className="font-mono tabular-nums text-foreground">{to12h(r.arriveBy)}</span> · </>}
+                            {r.recorded?.checkIn
+                              ? <>Clocked in <span className="font-mono tabular-nums text-foreground">{to12h(r.recorded.checkIn)}</span> · now {ATTENDANCE_STATUS_LABELS[r.recorded.status as AttendanceStatusValue] ?? r.recorded.status}</>
+                              : "Asked in advance; not clocked in yet"}
+                          </p>
+                          {lateBeyondArriveBy(r, inbox.grace) && (
+                            <p className="text-xs text-amber-700 dark:text-amber-400">Clocked in later than they said (more than {inbox.grace} min after {to12h(r.arriveBy)}). Approving still counts the day as you choose.</p>
+                          )}
+                          <Reason text={r.reason} />
+                        </Row>
+                      ) : r.kind === "LEAVE" ? (
+                        <Row key={r.id} person={r.employee} kind={KIND_LABEL.LEAVE} actions={<DecisionButtons id={r.id} who={r.employee.name} what={`${formatRange(r.startDate, r.endDate)} · ${requestSummary(r)}`} />}>
+                          <p>
+                            <span className="font-medium">{formatRange(r.startDate, r.endDate)}</span>
+                            <span className="text-muted-foreground"> · {r.leaveType ?? "Leave"} · <span className="tabular-nums">{r.days} day{r.days === 1 ? "" : "s"}</span>{r.halfDay && ` · ${r.halfDay === "FIRST_HALF" ? "first half" : "second half"}`}</span>
+                          </p>
+                          <Reason text={r.reason} />
+                        </Row>
+                      ) : r.kind === "TIMELINE_EDIT" ? (
+                        <Row key={r.id} person={r.employee} kind={KIND_LABEL.TIMELINE_EDIT} actions={<TimelineDecisionButtons r={r} />}>
+                          <p className="font-medium">
+                            {r.timelineTarget ? (
+                              <Link href={r.timelineTarget.href} className="hover:underline">{r.timelineTarget.label}</Link>
+                            ) : "Project / Task"}
+                          </p>
+                          <p className="flex flex-wrap items-center gap-x-2 text-sm">
+                            <span className="text-muted-foreground">
+                              Start {fmtDate(r.previousStartDate, "Not set")} · {r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due"} {fmtDate(r.previousEndDate, r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date")}
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                            <span className="font-medium">
+                              Start {fmtDate(r.requestedStartDate, "Not set")} · {r.timelineTarget?.type === "PROJECT" ? "Deadline" : "Due"} {fmtDate(r.requestedEndDate, r.timelineTarget?.type === "PROJECT" ? "No deadline" : "No due date")}
+                            </span>
+                          </p>
+                          <Reason text={r.reason} />
+                        </Row>
+                      ) : (
+                        <Row
+                          key={r.id}
+                          person={r.employee}
+                          kind={KIND_LABEL.WFH}
+                          actions={<DecisionButtons
+                            id={r.id}
+                            who={r.employee.name}
+                            canExcuse
+                            lateHint={r.clockIns.some((c) => c.isLate) ? `They clocked in late (${r.clockIns.filter((c) => c.isLate).map((c) => to12h(c.checkIn)).join(", ")}). Turn on to clear the late mark.` : undefined}
+                            what={`${formatRange(r.startDate, r.endDate)} · WFH.${r.clockIns.some((c) => c.awaiting) ? " Rejecting marks their home clock-ins as Absent." : ""}`}
+                          />}
+                        >
+                          <p><span className="font-medium">{formatRange(r.startDate, r.endDate)}</span><span className="text-muted-foreground tabular-nums"> · {r.days} office day{r.days === 1 ? "" : "s"}</span></p>
+                          {r.clockIns.length > 0 && (
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              Already clocked in from home: {r.clockIns.map((c) => `${formatDay(c.date)} at ${to12h(c.checkIn)}${c.isLate ? " (late)" : ""}`).join(" · ")}
+                            </p>
+                          )}
+                          <Reason text={r.reason} />
+                        </Row>
+                      );
+                    })}
+                  </ul>
+                </section>
               ))}
-              {reviews.map((a) => {
-                const why = a.isLate ? `Arrived ${to12h(a.checkIn)}, after the late cut-off` : `Worked ${a.workMinutes != null ? formatDuration(a.workMinutes) : "under the minimum hours"}`;
-                return (
-                  <Row key={a.id} person={a.employee} kind={KIND_LABEL.REVIEW} actions={<ReviewButtons id={a.id} who={a.employee.name} late={a.isLate} what={`${formatDay(a.date)}: ${why.toLowerCase()}`} />}>
-                    <p><span className="font-medium">{formatDay(a.date)}</span><span className="text-muted-foreground"> · {why}</span></p>
-                    <p className="font-mono text-xs text-muted-foreground tabular-nums">In {a.checkIn ? to12h(a.checkIn) : "—"} · Out {a.checkOut ? to12h(a.checkOut) : "—"}{a.workMinutes != null ? ` · ${formatDuration(a.workMinutes)}` : ""}</p>
-                  </Row>
-                );
-              })}
-            </ul>
+            </div>
           )}
         </>
       ) : inbox.decided.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">No decisions yet.</p>
       ) : (
-        <ul className="divide-y divide-border/60">
-          {inbox.decided.map((r) => (
-            <li key={r.id} className="grid gap-3 py-3.5 lg:grid-cols-[240px_minmax(0,1fr)_auto] lg:items-center lg:gap-6">
-              <div className="flex min-w-0 items-center gap-3">
-                <UserAvatar className="h-8 w-8" user={r.employee} textClassName="text-[10px]" />
-                <p className="truncate text-sm font-medium">{r.employee.name}</p>
-              </div>
-              <div className="min-w-0 text-sm">
-                <p>
-                  {r.kind === "TIMELINE_EDIT" ? (
-                    <>
-                      {r.timelineTarget ? <Link href={r.timelineTarget.href} className="font-medium hover:underline">{r.timelineTarget.label}</Link> : <span className="font-medium">Timeline edit</span>}
-                      {" "}
-                      <span className="text-muted-foreground">· {requestSummary(r)}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-medium">{formatRange(r.startDate, r.endDate)}</span> <span className="text-muted-foreground">· {requestSummary(r)}</span>
-                    </>
-                  )}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  By {r.decidedBy}{r.decidedAt ? ` on ${new Date(r.decidedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}{r.decisionNote ? ` · “${r.decisionNote}”` : ""}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 lg:justify-end">
-                {!(r.kind === "ATTENDANCE_FIX" && r.status === "APPROVED") && !(r.kind === "TIMELINE_EDIT" && r.status === "APPROVED") && (
-                  <UndoButton id={r.id} who={r.employee.name} what={r.kind === "TIMELINE_EDIT" ? requestSummary(r) : `${formatRange(r.startDate, r.endDate)} · ${requestSummary(r)}`} approvedLeave={r.kind === "LEAVE" && r.status === "APPROVED"} />
-                )}
-                <RequestStatusBadge status={r.status} />
-              </div>
-            </li>
+        <div className="space-y-6">
+          {decidedGroups.map((group) => (
+            <section key={group.dateKey} className="space-y-1">
+              <DateSectionHeader dateKey={group.dateKey} today={inbox.today} count={group.items.length} />
+              <ul className="divide-y divide-border/60">
+                {group.items.map((r) => (
+                  <li key={r.id} className="grid gap-3 py-3.5 lg:grid-cols-[240px_minmax(0,1fr)_auto] lg:items-center lg:gap-6">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar className="h-8 w-8" user={r.employee} textClassName="text-[10px]" />
+                      <p className="truncate text-sm font-medium">{r.employee.name}</p>
+                    </div>
+                    <div className="min-w-0 text-sm">
+                      <p>
+                        {r.kind === "TIMELINE_EDIT" ? (
+                          <>
+                            {r.timelineTarget ? <Link href={r.timelineTarget.href} className="font-medium hover:underline">{r.timelineTarget.label}</Link> : <span className="font-medium">Timeline edit</span>}
+                            {" "}
+                            <span className="text-muted-foreground">· {requestSummary(r)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-medium">{formatRange(r.startDate, r.endDate)}</span> <span className="text-muted-foreground">· {requestSummary(r)}</span>
+                          </>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        By {r.decidedBy}{r.decidedAt ? ` on ${new Date(r.decidedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}{r.decisionNote ? ` · “${r.decisionNote}”` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 lg:justify-end">
+                      {!(r.kind === "ATTENDANCE_FIX" && r.status === "APPROVED") && !(r.kind === "TIMELINE_EDIT" && r.status === "APPROVED") && (
+                        <UndoButton id={r.id} who={r.employee.name} what={r.kind === "TIMELINE_EDIT" ? requestSummary(r) : `${formatRange(r.startDate, r.endDate)} · ${requestSummary(r)}`} approvedLeave={r.kind === "LEAVE" && r.status === "APPROVED"} />
+                      )}
+                      <RequestStatusBadge status={r.status} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );
