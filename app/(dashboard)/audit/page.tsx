@@ -24,7 +24,8 @@ async function AuditBody({ searchParams }: { searchParams: Promise<AuditFilters>
   if (!isAdminRole(me.role)) redirect("/");
 
   const data = await getAuditPage(filters);
-  const currentYear = Number(todayKey("Asia/Kolkata").slice(0, 4));
+  const todayDateKey = todayKey("Asia/Kolkata");
+  const currentYear = Number(todayDateKey.slice(0, 4));
 
   return (
     <AuditLogClient
@@ -33,6 +34,7 @@ async function AuditBody({ searchParams }: { searchParams: Promise<AuditFilters>
       currentEmployeeId={me.id}
       canPrune={isSuperAdmin(me.role)}
       currentYear={currentYear}
+      todayDateKey={todayDateKey}
     />
   );
 }

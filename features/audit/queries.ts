@@ -115,7 +115,7 @@ export async function fetchAuditSlice(
     const [raw, totalCount] = await Promise.all([
       db.auditLog.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: AUDIT_PAGE_SIZE + 1,
         select: rowSelect,
       }),
@@ -146,7 +146,7 @@ export async function fetchAuditSlice(
 
     const batch = await db.auditLog.findMany({
       where: batchWhere,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: SEARCH_BATCH_SIZE,
       select: rowSelect,
     });

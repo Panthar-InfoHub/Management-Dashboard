@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { FacetFilter, type FacetOption } from "@/features/tasks/components/board-filters";
-import { AuditRowSkeletonItems, AuditRowsSkeleton } from "@/features/audit/components/audit-skeleton";
+import { AuditRowsSkeleton } from "@/features/audit/components/audit-skeleton";
 import { PruneAuditButton } from "@/features/audit/components/prune-button";
 import { filterAuditAction, loadMoreAuditAction } from "@/features/audit/actions";
 import {
@@ -64,7 +64,36 @@ function summarizeCustomRange(filters: AuditFilters): string {
   return "Custom";
 }
 
-function formatEntryTime(iso: string, currentYear: number): { short: string; full: string } {
+function getIstDateKey(iso: string): string {
+  const ist = new Date(new Date(iso).getTime() + 330 * 60_000);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function shiftDateKey(key: string, days: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function formatGroupHeading(
+  dateKey: string,
+  currentYear: number,
+  today: string,
+  yesterday: string
+): { title: string; subtitle: string | null } {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const weekday = WEEKDAYS[dt.getUTCDay()];
+  const month = MONTHS[m - 1];
+  const dateLabel = `${weekday}, ${d} ${month}${y !== currentYear ? ` ${y}` : ""}`;
+  if (dateKey === today) return { title: "Today", subtitle: dateLabel };
+  if (dateKey === yesterday) return { title: "Yesterday", subtitle: dateLabel };
+  return { title: dateLabel, subtitle: null };
+}
+
+function formatEntryTime(iso: string, currentYear: number): { time: string; short: string; full: string } {
   const ist = new Date(new Date(iso).getTime() + 330 * 60_000);
   const year = ist.getUTCFullYear();
   const month = MONTHS[ist.getUTCMonth()];
@@ -74,9 +103,10 @@ function formatEntryTime(iso: string, currentYear: number): { short: string; ful
   const min = String(ist.getUTCMinutes()).padStart(2, "0");
   const sec = String(ist.getUTCSeconds()).padStart(2, "0");
   const ampm = h24 >= 12 ? "PM" : "AM";
-  const short = `${day} ${month}${year !== currentYear ? ` ${year}` : ""}, ${h12}:${min} ${ampm}`;
+  const time = `${h12}:${min} ${ampm}`;
+  const short = `${day} ${month}${year !== currentYear ? ` ${year}` : ""}, ${time}`;
   const full = `${WEEKDAYS[ist.getUTCDay()]}, ${day} ${month} ${year}, ${h12}:${min}:${sec} ${ampm}`;
-  return { short, full };
+  return { time, short, full };
 }
 
 function hasActiveFilterParams(f: AuditFilters): boolean {
@@ -95,12 +125,14 @@ export function AuditLogClient({
   currentEmployeeId,
   canPrune,
   currentYear,
+  todayDateKey,
 }: {
   initialData: AuditPageResult;
   initialFilters: AuditFilters;
   currentEmployeeId: string;
   canPrune: boolean;
   currentYear: number;
+  todayDateKey: string;
 }) {
   const pathname = usePathname();
   const [filters, setFilters] = useState<AuditFilters>(initialFilters);
@@ -210,9 +242,25 @@ export function AuditLogClient({
   };
 
   const displayRows = useMemo(() => {
-    if (fullUnfilteredRows !== null) return filterRowsInMemory(fullUnfilteredRows, filters);
-    return serverRows;
+    const rows = fullUnfilteredRows !== null ? filterRowsInMemory(fullUnfilteredRows, filters) : serverRows;
+    return [...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
   }, [fullUnfilteredRows, filters, serverRows]);
+
+  const groupedRows = useMemo(() => {
+    const yesterdayDateKey = shiftDateKey(todayDateKey, -1);
+    const groups: { dateKey: string; title: string; subtitle: string | null; rows: AuditRowItem[] }[] = [];
+    for (const row of displayRows) {
+      const dateKey = getIstDateKey(row.at);
+      const last = groups[groups.length - 1];
+      if (last && last.dateKey === dateKey) {
+        last.rows.push(row);
+      } else {
+        const { title, subtitle } = formatGroupHeading(dateKey, currentYear, todayDateKey, yesterdayDateKey);
+        groups.push({ dateKey, title, subtitle, rows: [row] });
+      }
+    }
+    return groups;
+  }, [displayRows, currentYear, todayDateKey]);
 
   const effectiveNextBefore = fullUnfilteredRows !== null ? null : nextBefore;
   const effectiveTotal = fullUnfilteredRows !== null ? displayRows.length : totalCount;
@@ -541,68 +589,83 @@ export function AuditLogClient({
               )}
             </div>
           ) : (
-            <ol className="divide-y divide-border/40 overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]">
-              {displayRows.map((r) => {
-                const { short, full } = formatEntryTime(r.at, currentYear);
-                const tone = actionTone(r.action);
-                return (
-                  <li key={r.id} className="flex gap-3 px-4 py-3">
-                    {r.actor ? (
-                      <UserAvatar className="mt-0.5 h-7 w-7 shrink-0" user={r.actor} textClassName="text-[10px]" />
-                    ) : (
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">
-                        SYS
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                        <p className="text-sm leading-snug">
-                          <span className="font-medium">{r.actor?.name ?? "System"}</span>{" "}
-                          <span className="text-foreground/90">{lowerFirst(r.summary)}</span>
-                          {r.href && (
-                            <Link
-                              href={r.href}
-                              prefetch={false}
-                              className="ml-2 whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                            >
-                              Open
-                            </Link>
+            <div className="space-y-5">
+              {groupedRows.map((group) => (
+                <section key={group.dateKey} className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <h2 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+                      <span className="text-sm font-semibold text-foreground">{group.title}</span>
+                      {group.subtitle && <span>{group.subtitle}</span>}
+                    </h2>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {group.rows.length} {group.rows.length === 1 ? "entry" : "entries"}
+                    </span>
+                  </div>
+                  <ol className="divide-y divide-border/40 overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_2px_2px_rgba(0,0,0,0.04)]">
+                    {group.rows.map((r) => {
+                      const { time, full } = formatEntryTime(r.at, currentYear);
+                      const tone = actionTone(r.action);
+                      return (
+                        <li key={r.id} className="flex gap-3 px-4 py-3">
+                          {r.actor ? (
+                            <UserAvatar className="mt-0.5 h-7 w-7 shrink-0" user={r.actor} textClassName="text-[10px]" />
+                          ) : (
+                            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">
+                              SYS
+                            </span>
                           )}
-                        </p>
-                        <time
-                          dateTime={r.at}
-                          title={`${full} IST`}
-                          className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
-                        >
-                          {short}
-                        </time>
-                      </div>
-                      {r.details.length > 0 && (
-                        <ul className="space-y-0.5 text-xs text-muted-foreground">
-                          {r.details.map((l, i) => (
-                            <li key={i} className="break-words">{l}</li>
-                          ))}
-                        </ul>
-                      )}
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <span
-                          className={cn(
-                            "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
-                            TONE_CLASSES[tone]
-                          )}
-                        >
-                          {auditLabel(ACTION_LABELS, r.action)}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground/80">
-                          {auditLabel(AREA_LABELS, r.entity)}
-                        </span>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-              {isLoadingMore && <AuditRowSkeletonItems count={3} />}
-            </ol>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                              <p className="text-sm leading-snug">
+                                <span className="font-medium">{r.actor?.name ?? "System"}</span>{" "}
+                                <span className="text-foreground/90">{lowerFirst(r.summary)}</span>
+                                {r.href && (
+                                  <Link
+                                    href={r.href}
+                                    prefetch={false}
+                                    className="ml-2 whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                                  >
+                                    Open
+                                  </Link>
+                                )}
+                              </p>
+                              <time
+                                dateTime={r.at}
+                                title={`${full} IST`}
+                                className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+                              >
+                                {time}
+                              </time>
+                            </div>
+                            {r.details.length > 0 && (
+                              <ul className="space-y-0.5 text-xs text-muted-foreground">
+                                {r.details.map((l, i) => (
+                                  <li key={i} className="break-words">{l}</li>
+                                ))}
+                              </ul>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                                  TONE_CLASSES[tone]
+                                )}
+                              >
+                                {auditLabel(ACTION_LABELS, r.action)}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground/80">
+                                {auditLabel(AREA_LABELS, r.entity)}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+              ))}
+              {isLoadingMore && <AuditRowsSkeleton count={3} />}
+            </div>
           )}
 
           {effectiveNextBefore && (
